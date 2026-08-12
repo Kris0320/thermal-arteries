@@ -1,14 +1,21 @@
 // ─────────────────────────────────────────────────────────────────────────
-// THE CONTRACT (under review — not yet frozen).
+// THE CONTRACT — TwinState v2 (proposed; not yet frozen).
 // Single source of truth for panels/ (Area A) and scene/ (Area B).
-// Rules enforced by this revision:
-//   • No two independently-writable sources of truth. `season`, heat-flow
-//     destination, objective alignment, the intelligence note and the
-//     operational-status *label* are all DERIVED (see state/selectors.ts) —
-//     never stored.
+//
+// v2 changes are evidence-driven, from the structural audit of the source
+// demo video. See SPEC.md §2 for the provenance table
+// (reference | inferred | derived | simulated) and §9 for open assumptions.
+//
+// Invariants:
+//   • No two independently-writable sources of truth. Season, heat
+//     destination, operational status and the intelligence note are all
+//     DERIVED (state/selectors.ts) — never stored.
 //   • Internal domain terminology is semantic; UI labels are separate.
 //   • Field names state their meaning + unit.
 //   • Presentation strings are not stored; history is structured + typed.
+//   • NOT stored (deliberately, per audit): red-eye control, valve boxes,
+//     bottom asset cards, objective alignment, risk/civic claims, manual
+//     routing, timeline progress.
 // ─────────────────────────────────────────────────────────────────────────
 import { create } from 'zustand';
 import { step, type Action } from '../sim/model';
@@ -17,15 +24,32 @@ import { step, type Action } from '../sim/model';
 export type Quarter = 1 | 2 | 3 | 4;
 export type Season = 'winter' | 'spring' | 'summer' | 'autumn';
 
-/** Operator objective for the autopilot. UI may render these as
- *  "Passengers" / "Revenue" (see MODE_LABELS) to match the source dashboard. */
-export type Mode = 'passenger_comfort' | 'productive_use';
+/**
+ * The four source-observed Operating Directives (v2, was a 2-value `mode`).
+ * These are OBJECTIVES naming a beneficiary — not merely destinations.
+ * Source: demo video, four mutually-exclusive icons with labels
+ * "PASSENGERS / FARMS / HOUSING / REVENUE MODE ENABLED" (t=0, 4, 12, 56).
+ */
+export type OperatingDirective =
+  | 'passenger_priority'
+  | 'farm_supply'
+  | 'housing_supply'
+  | 'revenue_priority';
 
-/** Typed operational outcome recorded per quarter. */
+/**
+ * Where redistributed heat is routed. DERIVED from directive + ATO — never
+ * stored. `paused` is a prototype extension (ATO-off), not source-observed.
+ */
+export type HeatDestination = 'battery' | 'farms' | 'estate' | 'paused';
+
+/**
+ * Typed operational outcome recorded per quarter. The source only ever shows
+ * two statuses; `manual_hold` is a labelled prototype extension.
+ */
 export type OperationalStatus =
-  | 'sub_surface_stabilisation' // passenger_comfort under ATO
-  | 'surface_extraction' //        productive_use under ATO
-  | 'manual_hold'; //              ATO disabled — no automatic redistribution
+  | 'subsurface_stabilisation' // passenger_priority under ATO
+  | 'surface_extraction' //       farm/housing/revenue under ATO
+  | 'manual_hold'; //             PROTOTYPE EXTENSION — ATO off (not in source)
 
 export type GridStatus = 'nominal' | 'load_shedding';
 
@@ -49,16 +73,17 @@ export interface HistoryEntry {
 
 export interface TwinState {
   // ── time ──────────────────────────────────────────────────────────────
-  // `season` is intentionally ABSENT — derive it via selectSeason(). The
-  // fiscal-quarter → season mapping is confirmed by the source dashboard
-  // timeline (Q1 Winter · Q2 Spring · Q3 Summer · Q4 Autumn).
+  // `season` is intentionally ABSENT — derive via selectSeason(). Mapping
+  // (Q1 Winter · Q2 Spring · Q3 Summer · Q4 Autumn) is source-confirmed.
+  // Intra-quarter progress is intentionally NOT stored — see SPEC §5
+  // (candidate SimulationClock concern).
   fiscalYear: number;
   quarter: Quarter;
 
   // ── control ───────────────────────────────────────────────────────────
-  atoEnabled: boolean; // autopilot orchestrating? when false → heat flow paused
-  mode: Mode; // objective setting; only *acts* on heat flow while atoEnabled
-  estateFeedTargetTempC: number; // °C, manual Housing Estate Feed target
+  atoEnabled: boolean; // source shows ATO enabled throughout; off = prototype extension
+  directive: OperatingDirective; // remembered objective; executes while ATO on
+  estateFeedTargetTempC: number; // °C — operator setpoint, adjustable REGARDLESS of ATO
 
   // ── headline metrics ──────────────────────────────────────────────────
   ambientTempC: number; // °C
@@ -70,28 +95,29 @@ export interface TwinState {
   // ── twin elements ─────────────────────────────────────────────────────
   farms: Farm[];
   heatBatteryChargePct: number; // 0–100
-  estateFeedCurrentTempC: number; // °C, actual (tracks target)
+  estateFeedCurrentTempC: number; // °C, actual delivered feed
 
   // ── history (structured, typed) ───────────────────────────────────────
   operationalHistory: HistoryEntry[];
 
   // ── UI–3D selection linkage ───────────────────────────────────────────
-  // Persistent selection is shared (both panels + 3D react to it).
-  // NOTE: transient *hover* is deliberately NOT here — keep hover local to
-  // whichever component owns it; only promote to the store if both surfaces
-  // genuinely need the same hover.
+  // Persistent selection is shared. Transient hover stays LOCAL to the
+  // owning component — deliberately not in the store.
   selectedAssetId: AssetId | null;
 }
 
-// Reference snapshot (values visible on the source dashboard). Provenance +
-// ranges are documented in SPEC.md §Provenance, not per-field at runtime.
+/**
+ * Reference snapshot — values visible on the source dashboard at t=0.
+ * v2 correction: estateFeedTargetTempC is 25 (the 3D label reads
+ * "ESTATE: 10.0°C / TARGET: 25°C"); v1 incorrectly used 10.
+ */
 export const initialTwinState: TwinState = {
   fiscalYear: 10,
   quarter: 4,
 
   atoEnabled: true,
-  mode: 'passenger_comfort',
-  estateFeedTargetTempC: 10,
+  directive: 'passenger_priority',
+  estateFeedTargetTempC: 25,
 
   ambientTempC: 28.5,
   passengerComfortPct: 77,
@@ -108,16 +134,16 @@ export const initialTwinState: TwinState = {
   estateFeedCurrentTempC: 10.0,
 
   operationalHistory: [
-    { fiscalYear: 10, quarter: 3, status: 'sub_surface_stabilisation', revenueDeltaGbp: 1643 },
+    { fiscalYear: 10, quarter: 3, status: 'subsurface_stabilisation', revenueDeltaGbp: 1643 },
     { fiscalYear: 10, quarter: 2, status: 'surface_extraction', revenueDeltaGbp: 1814 },
-    { fiscalYear: 9, quarter: 4, status: 'sub_surface_stabilisation', revenueDeltaGbp: 0 },
+    { fiscalYear: 9, quarter: 4, status: 'subsurface_stabilisation', revenueDeltaGbp: 0 },
   ],
 
   selectedAssetId: null,
 };
 
 interface TwinStore extends TwinState {
-  setMode: (mode: Mode) => void;
+  setDirective: (directive: OperatingDirective) => void;
   toggleAto: () => void;
   adjustEstateFeed: (deltaC: number) => void;
   advanceQuarter: () => void;
@@ -128,7 +154,7 @@ interface TwinStore extends TwinState {
 export const useTwin = create<TwinStore>((set, get) => ({
   ...initialTwinState,
 
-  setMode: (mode) => set(step(get(), { type: 'setMode', mode })),
+  setDirective: (directive) => set(step(get(), { type: 'setDirective', directive })),
   toggleAto: () => set(step(get(), { type: 'toggleAto' })),
   adjustEstateFeed: (deltaC) => set(step(get(), { type: 'adjustEstateFeed', deltaC })),
   advanceQuarter: () => set(step(get(), { type: 'advanceQuarter' })),

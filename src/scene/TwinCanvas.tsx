@@ -7,12 +7,33 @@ import { OrbitControls, Grid, Html } from '@react-three/drei';
 import { useRef } from 'react';
 import type { Mesh, MeshStandardMaterial } from 'three';
 import { useTwin } from '../state/twinStore';
-import { selectHeatFlow, type HeatFlow } from '../state/selectors';
+import { selectHeatDestination } from '../state/selectors';
+import type { HeatDestination } from '../state/twinStore';
 
-const FLOW_COLOR: Record<HeatFlow, string> = {
-  battery: '#3b82f6', // passenger_comfort → heat to battery (cool blue)
-  farms: '#22c55e', //   productive_use → heat to farms (grow green)
-  paused: '#6b7280', //  ATO off → paused (neutral grey)
+// ─────────────────────────────────────────────────────────────────────────
+// ⚠️ TEMPORARY DIAGNOSTIC ENCODING — NOT THE APPROVED VISUAL LANGUAGE.
+//
+// This whole-pipe recolouring by heat destination (including PURPLE for
+// Housing → estate) is approved ONLY as functional-baseline instrumentation:
+// it proves the contract is wired end-to-end. It must not survive into the
+// refined scene. See SPEC §5a.
+//
+//   • In the SOURCE, pipe blue/green encodes THERMAL STATE (green appears at
+//     high ambient and vanishes at lower temperatures, across three different
+//     directives) — never the routing directive.
+//   • Destination routing therefore requires a SEPARATE visual channel in the
+//     refined scene (flow animation, emissive pulse, direction), not a colour
+//     swap on the pipes themselves.
+//   • Purple estate routing is temporary diagnostic encoding only.
+//   • The current GLOBAL colour swap is doubly wrong: the source shows MIXED
+//     thermal states across connected segments simultaneously, so the refined
+//     scene must colour per-segment, not per-network.
+// ─────────────────────────────────────────────────────────────────────────
+const FLOW_COLOR: Record<HeatDestination, string> = {
+  battery: '#3b82f6', // heat → subterranean battery   (diagnostic)
+  farms: '#22c55e', //   heat → vertical farms         (diagnostic)
+  estate: '#a855f7', //  heat → housing estate         (diagnostic, temporary)
+  paused: '#6b7280', //  ATO off (prototype extension) (diagnostic)
 };
 
 function Artery({ z, color }: { z: number; color: string }) {
@@ -66,7 +87,7 @@ function Rig() {
   useFrame((_, dt) => {
     if (g.current) g.current.rotation.y += dt * 0.08;
   });
-  const flowColor = FLOW_COLOR[useTwin(selectHeatFlow)];
+  const flowColor = FLOW_COLOR[useTwin(selectHeatDestination)];
   const farms = useTwin((s) => s.farms);
   const heatBatteryChargePct = useTwin((s) => s.heatBatteryChargePct);
   return (

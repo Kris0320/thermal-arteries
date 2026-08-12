@@ -2,9 +2,17 @@
 // Example panels showing the pattern: read TwinState via useTwin (with
 // selectors for derived values), dispatch actions for interactive ones.
 // Add the remaining panels from SPEC.md §4.
-import { useTwin } from '../state/twinStore';
-import { selectSeason, MODE_LABELS } from '../state/selectors';
+import { useTwin, type OperatingDirective } from '../state/twinStore';
+import { selectSeason, DIRECTIVE_LABELS } from '../state/selectors';
 import { Card, Stat, Bar } from '../ui/primitives';
+
+/** Source order of the four Operating Directives (left → right). */
+const DIRECTIVE_ORDER: OperatingDirective[] = [
+  'passenger_priority',
+  'farm_supply',
+  'housing_supply',
+  'revenue_priority',
+];
 
 export function OperatorHeader() {
   const revenue = useTwin((s) => s.cumulativeRevenueGbp);
@@ -74,19 +82,22 @@ export function SeasonTimeline() {
 }
 
 export function Directives() {
-  const mode = useTwin((s) => s.mode);
+  const directive = useTwin((s) => s.directive);
   const atoEnabled = useTwin((s) => s.atoEnabled);
-  const setMode = useTwin((s) => s.setMode);
+  const setDirective = useTwin((s) => s.setDirective);
   const toggleAto = useTwin((s) => s.toggleAto);
   return (
     <Card title="Operating Directives">
       <div style={{ display: 'flex', gap: 6, marginTop: 8 }}>
-        <button onClick={() => setMode('passenger_comfort')} style={{ flex: 1, padding: 6, cursor: 'pointer', fontWeight: mode === 'passenger_comfort' ? 700 : 400 }}>
-          {MODE_LABELS.passenger_comfort}
-        </button>
-        <button onClick={() => setMode('productive_use')} style={{ flex: 1, padding: 6, cursor: 'pointer', fontWeight: mode === 'productive_use' ? 700 : 400 }}>
-          {MODE_LABELS.productive_use}
-        </button>
+        {DIRECTIVE_ORDER.map((d) => (
+          <button
+            key={d}
+            onClick={() => setDirective(d)}
+            style={{ flex: 1, padding: 6, cursor: 'pointer', fontWeight: directive === d ? 700 : 400 }}
+          >
+            {DIRECTIVE_LABELS[d]}
+          </button>
+        ))}
       </div>
       <button onClick={toggleAto} className="mono" style={{ width: '100%', marginTop: 8, padding: 6, fontSize: 11, cursor: 'pointer', background: atoEnabled ? '#1d4ed8' : '#333', color: '#fff', border: 0, borderRadius: 6 }}>
         {atoEnabled ? 'ATO ENABLED' : 'ATO OFF'}

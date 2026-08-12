@@ -1,22 +1,26 @@
 // ─────────────────────────────────────────────────────────────────────────
 // Speculative simulation. One pure function: step(state, action) → partial.
 // Deterministic. Coefficients in ONE config object. Not real thermodynamics —
-// it must feel causal and stay internally consistent. Grounded loosely in the
-// GC script (2050, 40°C summers, tunnels historically 14°C).
+// it must feel causal and stay internally consistent.
 //
-// ATO semantics (explicit, non-ambiguous):
-//   • atoEnabled = autopilot orchestrates automatic heat redistribution.
-//   • mode routes heat ONLY while atoEnabled (see selectHeatFlow):
-//       passenger_comfort → battery,  productive_use → farms.
-//   • atoEnabled === false → heat flow PAUSED: advancing a quarter applies
-//     only seasonal drift (ambient/comfort); NO battery fill, NO farm
-//     activation, NO routing revenue; status = 'manual_hold'.
-//   • Manual estate-feed control is ALWAYS available, independent of ATO.
+// ATO semantics (v2 — explicitly a PROTOTYPE EXTENSION, not source fact):
+//   The source demo shows ATO ENABLED for its entire duration and never
+//   demonstrates disabled behaviour. We keep an ATO-off state as a labelled
+//   prototype extension:
+//     • atoEnabled = autopilot orchestrates automatic heat redistribution.
+//     • directive routes heat ONLY while atoEnabled (selectHeatDestination);
+//       it persists as a remembered objective when ATO is off.
+//     • atoEnabled === false → redistribution PAUSED: advancing a quarter
+//       applies only environmental/seasonal drift; no battery fill, no farm
+//       activation, no estate feed, no routing revenue; status manual_hold.
+//     • NO manual destination routing is offered.
+//     • ATO does NOT gate the estate target (v2 correction — the source
+//       operator adjusts the estate target with ATO enabled).
 // ─────────────────────────────────────────────────────────────────────────
-import type { TwinState, Quarter, Mode } from '../state/twinStore';
+import type { TwinState, Quarter, OperatingDirective } from '../state/twinStore';
 
 export type Action =
-  | { type: 'setMode'; mode: Mode }
+  | { type: 'setDirective'; directive: OperatingDirective }
   | { type: 'toggleAto' }
   | { type: 'adjustEstateFeed'; deltaC: number }
   | { type: 'advanceQuarter' };
@@ -30,12 +34,53 @@ export const RANGES = {
   estateFeedTempC: [4, 30] as const,
 } as const;
 
+/** All coefficients below are `simulated` provenance — tune freely. */
 const CFG = {
   // Seasonal heat load applied to ambient (°C), keyed by quarter (season).
   seasonHeatLoad: { 1: -3, 2: +1, 3: +6, 4: +2 } as Record<Quarter, number>,
-  passenger: { ambientCool: 1.4, comfortGain: 4, batteryFill: 6, reservesGain: 5, revenuePerQ: 400 },
-  revenue: { ambientCool: 0.5, comfortGain: 1.5, farmActivate: 10, revenuePerQ: 1800 },
-  estateFeedRate: 0.5,
+
+  // Per-directive quarterly effects.
+  directive: {
+    passenger_priority: {
+      ambientCool: 1.4,
+      comfortGain: 4,
+      batteryFill: 6,
+      reservesGain: 5,
+      farmActivate: 0,
+      estateRamp: 0,
+      revenuePerQ: 400,
+    },
+    farm_supply: {
+      ambientCool: 0.5,
+      comfortGain: 1.5,
+      batteryFill: 0,
+      reservesGain: 0,
+      farmActivate: 10,
+      estateRamp: 0,
+      revenuePerQ: 1800,
+    },
+    housing_supply: {
+      // Civic beneficiary: heat goes to the estate, modest commercial return.
+      ambientCool: 0.6,
+      comfortGain: 1.5,
+      batteryFill: 0,
+      reservesGain: 0,
+      farmActivate: 0,
+      estateRamp: 0.6, // fraction of the gap closed toward target per quarter
+      revenuePerQ: 900,
+    },
+    revenue_priority: {
+      ambientCool: 0.4,
+      comfortGain: 1,
+      batteryFill: 0,
+      reservesGain: 0,
+      farmActivate: 12,
+      estateRamp: 0,
+      revenuePerQ: 2200,
+    },
+  } satisfies Record<OperatingDirective, Record<string, number>>,
+
+  estateFeedRate: 0.5, // gap closed per manual adjustment
   comfortFromEstate: 0.6,
 };
 
@@ -44,16 +89,16 @@ const round1 = (v: number) => Math.round(v * 10) / 10;
 
 export function step(state: TwinState, action: Action): Partial<TwinState> {
   switch (action.type) {
-    case 'setMode':
-      return { mode: action.mode };
+    case 'setDirective':
+      return { directive: action.directive };
 
     case 'toggleAto':
       return { atoEnabled: !state.atoEnabled };
 
     case 'adjustEstateFeed': {
-      // Manual lever available ONLY while ATO is disabled. Enforced here in
-      // the model layer (not just the disabled UI): reject when ATO is on.
-      if (state.atoEnabled) return {};
+      // v2: available REGARDLESS of ATO. The source operator adjusts the
+      // estate target while ATO is enabled (audit: target 25→30→20 with ATO
+      // ENABLED in all sampled frames). No ATO gate here.
       const target = clamp(state.estateFeedTargetTempC + action.deltaC, RANGES.estateFeedTempC);
       const current = round1(
         state.estateFeedCurrentTempC + (target - state.estateFeedCurrentTempC) * CFG.estateFeedRate,
@@ -71,44 +116,51 @@ export function step(state: TwinState, action: Action): Partial<TwinState> {
       const fiscalYear = quarter === 1 ? state.fiscalYear + 1 : state.fiscalYear;
       const load = CFG.seasonHeatLoad[quarter];
 
-      // Seasonal drift applies in every case (physics happens regardless).
       const auto = state.atoEnabled;
-      const isComfort = state.mode === 'passenger_comfort';
-      const modeCfg = isComfort ? CFG.passenger : CFG.revenue;
+      const d = CFG.directive[state.directive];
 
-      const ambientCool = auto ? modeCfg.ambientCool : 0;
-      const comfortGain = auto ? modeCfg.comfortGain : 0;
-      const ambientTempC = round1(state.ambientTempC + load - ambientCool);
+      // Seasonal drift applies in every case; directive effects only under ATO.
+      const ambientTempC = round1(state.ambientTempC + load - (auto ? d.ambientCool : 0));
       const passengerComfortPct = clamp(
-        state.passengerComfortPct - load * 2 + comfortGain,
+        state.passengerComfortPct - load * 2 + (auto ? d.comfortGain : 0),
         RANGES.passengerComfortPct,
       );
 
-      // Automatic redistribution only when ATO on.
-      const heatBatteryChargePct =
-        auto && isComfort
-          ? clamp(state.heatBatteryChargePct + CFG.passenger.batteryFill, RANGES.heatBatteryChargePct)
-          : state.heatBatteryChargePct;
-      const energyReservesPct =
-        auto && isComfort
-          ? clamp(state.energyReservesPct + CFG.passenger.reservesGain, RANGES.energyReservesPct)
-          : state.energyReservesPct;
-      const farms =
-        auto && !isComfort
-          ? state.farms.map((f) => ({
-              ...f,
-              heatSupplyPct: clamp(f.heatSupplyPct + CFG.revenue.farmActivate, RANGES.heatSupplyPct),
-              tempC: round1(f.tempC + 0.4),
-            }))
-          : state.farms.map((f) => ({ ...f, tempC: round1(f.tempC + (auto ? -0.3 : 0)) }));
+      const heatBatteryChargePct = auto
+        ? clamp(state.heatBatteryChargePct + d.batteryFill, RANGES.heatBatteryChargePct)
+        : state.heatBatteryChargePct;
 
-      const revenueDeltaGbp = !auto ? 0 : isComfort ? CFG.passenger.revenuePerQ : CFG.revenue.revenuePerQ;
+      const energyReservesPct = auto
+        ? clamp(state.energyReservesPct + d.reservesGain, RANGES.energyReservesPct)
+        : state.energyReservesPct;
+
+      const farms = state.farms.map((f) => ({
+        ...f,
+        heatSupplyPct: auto
+          ? clamp(f.heatSupplyPct + d.farmActivate, RANGES.heatSupplyPct)
+          : f.heatSupplyPct,
+        tempC: round1(f.tempC + (auto && d.farmActivate > 0 ? 0.4 : auto ? -0.3 : 0)),
+      }));
+
+      // Estate is fed only while the housing directive executes.
+      const estateFeedCurrentTempC =
+        auto && d.estateRamp > 0
+          ? clamp(
+              round1(
+                state.estateFeedCurrentTempC +
+                  (state.estateFeedTargetTempC - state.estateFeedCurrentTempC) * d.estateRamp,
+              ),
+              RANGES.estateFeedTempC,
+            )
+          : state.estateFeedCurrentTempC;
+
+      const revenueDeltaGbp = auto ? d.revenuePerQ : 0;
       const cumulativeRevenueGbp = state.cumulativeRevenueGbp + revenueDeltaGbp;
 
       const status = !auto
         ? ('manual_hold' as const)
-        : isComfort
-          ? ('sub_surface_stabilisation' as const)
+        : state.directive === 'passenger_priority'
+          ? ('subsurface_stabilisation' as const)
           : ('surface_extraction' as const);
 
       return {
@@ -120,8 +172,12 @@ export function step(state: TwinState, action: Action): Partial<TwinState> {
         gridStatus: energyReservesPct < 10 ? 'load_shedding' : 'nominal',
         heatBatteryChargePct,
         farms,
+        estateFeedCurrentTempC,
         cumulativeRevenueGbp,
-        operationalHistory: [{ fiscalYear, quarter, status, revenueDeltaGbp }, ...state.operationalHistory].slice(0, 6),
+        operationalHistory: [
+          { fiscalYear, quarter, status, revenueDeltaGbp },
+          ...state.operationalHistory,
+        ].slice(0, 6),
       };
     }
 

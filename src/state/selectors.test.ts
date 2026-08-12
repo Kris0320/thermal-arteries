@@ -1,16 +1,31 @@
 import { describe, it, expect } from 'vitest';
-import { initialTwinState, type TwinState, type Quarter } from './twinStore';
+import {
+  initialTwinState,
+  type TwinState,
+  type Quarter,
+  type OperatingDirective,
+  type HeatDestination,
+  type OperationalStatus,
+} from './twinStore';
 import {
   seasonForQuarter,
   selectSeason,
-  selectHeatFlow,
+  selectHeatDestination,
+  destinationForDirective,
   selectOperationalStatus,
-  selectEstateFeedEditable,
-  selectStrategyActive,
+  selectDirectiveActive,
   selectGridIntelligence,
+  DIRECTIVE_LABELS,
 } from './selectors';
 
 const at = (patch: Partial<TwinState>): TwinState => ({ ...initialTwinState, ...patch });
+
+const ALL_DIRECTIVES: OperatingDirective[] = [
+  'passenger_priority',
+  'farm_supply',
+  'housing_supply',
+  'revenue_priority',
+];
 
 describe('time: quarter and season cannot disagree', () => {
   it('season is derived deterministically from quarter (source mapping)', () => {
@@ -24,45 +39,83 @@ describe('time: quarter and season cannot disagree', () => {
   it('season is NOT stored on state (single source of truth)', () => {
     expect('season' in initialTwinState).toBe(false);
   });
-});
 
-describe('heat-flow routing is derived', () => {
-  it('passenger_comfort under ATO → battery', () => {
-    expect(selectHeatFlow(at({ atoEnabled: true, mode: 'passenger_comfort' }))).toBe('battery');
-  });
-  it('productive_use under ATO → farms', () => {
-    expect(selectHeatFlow(at({ atoEnabled: true, mode: 'productive_use' }))).toBe('farms');
-  });
-  it('ATO off → paused, regardless of mode', () => {
-    expect(selectHeatFlow(at({ atoEnabled: false, mode: 'passenger_comfort' }))).toBe('paused');
-    expect(selectHeatFlow(at({ atoEnabled: false, mode: 'productive_use' }))).toBe('paused');
+  it('intra-quarter progress is NOT stored (deferred SimulationClock concern)', () => {
+    expect('quarterProgressPct' in initialTwinState).toBe(false);
   });
 });
 
-describe('operational status is derived from mode + ATO', () => {
-  it('maps the three cases', () => {
-    expect(selectOperationalStatus(at({ atoEnabled: true, mode: 'passenger_comfort' }))).toBe('sub_surface_stabilisation');
-    expect(selectOperationalStatus(at({ atoEnabled: true, mode: 'productive_use' }))).toBe('surface_extraction');
+describe('v2: all four directive → heat-destination mappings', () => {
+  const expected: Record<OperatingDirective, HeatDestination> = {
+    passenger_priority: 'battery',
+    farm_supply: 'farms',
+    housing_supply: 'estate',
+    revenue_priority: 'farms', // inferred
+  };
+
+  ALL_DIRECTIVES.forEach((d) => {
+    it(`${d} → ${expected[d]} under ATO`, () => {
+      expect(selectHeatDestination(at({ atoEnabled: true, directive: d }))).toBe(expected[d]);
+      expect(destinationForDirective(d)).toBe(expected[d]);
+    });
+  });
+
+  it('every directive has a label and a destination', () => {
+    ALL_DIRECTIVES.forEach((d) => {
+      expect(DIRECTIVE_LABELS[d]).toBeTruthy();
+      expect(destinationForDirective(d)).toBeTruthy();
+    });
+  });
+
+  it('ATO off → paused for every directive (prototype extension)', () => {
+    ALL_DIRECTIVES.forEach((d) => {
+      expect(selectHeatDestination(at({ atoEnabled: false, directive: d }))).toBe('paused');
+    });
+  });
+});
+
+describe('v2: all four directive → operational-status mappings', () => {
+  const expected: Record<OperatingDirective, OperationalStatus> = {
+    passenger_priority: 'subsurface_stabilisation',
+    farm_supply: 'surface_extraction',
+    housing_supply: 'surface_extraction',
+    revenue_priority: 'surface_extraction',
+  };
+
+  ALL_DIRECTIVES.forEach((d) => {
+    it(`${d} → ${expected[d]}`, () => {
+      expect(selectOperationalStatus(at({ atoEnabled: true, directive: d }))).toBe(expected[d]);
+    });
+  });
+
+  it('ATO off → manual_hold (prototype extension)', () => {
     expect(selectOperationalStatus(at({ atoEnabled: false }))).toBe('manual_hold');
   });
 });
 
-describe('estate-feed editability + strategy execution are derived from ATO', () => {
-  it('estate feed editable only while ATO is disabled', () => {
-    expect(selectEstateFeedEditable(at({ atoEnabled: false }))).toBe(true);
-    expect(selectEstateFeedEditable(at({ atoEnabled: true }))).toBe(false);
-  });
-  it('a selected strategy executes only while ATO is on', () => {
-    expect(selectStrategyActive(at({ atoEnabled: true, mode: 'passenger_comfort' }))).toBe(true);
-    expect(selectStrategyActive(at({ atoEnabled: false, mode: 'passenger_comfort' }))).toBe(false);
+describe('directive execution vs selection', () => {
+  it('a selected directive executes only while ATO is on', () => {
+    ALL_DIRECTIVES.forEach((d) => {
+      expect(selectDirectiveActive(at({ atoEnabled: true, directive: d }))).toBe(true);
+      expect(selectDirectiveActive(at({ atoEnabled: false, directive: d }))).toBe(false);
+    });
   });
 });
 
 describe('grid-intelligence note carries no unsupported claims', () => {
-  it('states only the derived routing fact (no alignment %, no risk/governance)', () => {
-    const note = selectGridIntelligence(at({ atoEnabled: true, mode: 'passenger_comfort' }));
-    expect(note.toLowerCase()).toContain('batteries');
-    expect(note).not.toMatch(/%|alignment|risk|civic/i);
+  it('never emits alignment %, risk or governance language', () => {
+    ALL_DIRECTIVES.forEach((d) => {
+      [true, false].forEach((ato) => {
+        const note = selectGridIntelligence(at({ atoEnabled: ato, directive: d }));
+        expect(note).not.toMatch(/%|alignment|risk|civic/i);
+      });
+    });
+  });
+
+  it('states the derived routing fact for each destination', () => {
+    expect(selectGridIntelligence(at({ directive: 'passenger_priority' }))).toMatch(/batter/i);
+    expect(selectGridIntelligence(at({ directive: 'farm_supply' }))).toMatch(/farm/i);
+    expect(selectGridIntelligence(at({ directive: 'housing_supply' }))).toMatch(/estate/i);
     expect(selectGridIntelligence(at({ atoEnabled: false }))).toMatch(/paused/i);
   });
 });
