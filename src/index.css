@@ -1,0 +1,20 @@
+/* Dark operations-console base. This is the prototype's OWN visual language
+   (an ops dashboard), independent of the portfolio's editorial brand. */
+:root {
+  --bg: #0a0c10;
+  --grid: #141821;
+  --card: rgba(255, 255, 255, 0.96);
+  --card-ink: #1a1d24;
+  --muted: #8a9199;
+  --temp: #3b82f6; /* blue  — temperature / cool */
+  --good: #22c55e; /* green — comfort / farm / revenue-positive */
+  --warn: #f59e0b; /* amber — energy / heat stress */
+  --hot: #ef4444; /* red   — critical heat */
+  font-family: ui-sans-serif, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+
+* { box-sizing: border-box; }
+html, body, #root { height: 100%; margin: 0; }
+body { background: var(--bg); color: #e6e8ec; overflow: hidden; }
+
+.mono { font-family: ui-monospace, "SF Mono", Menlo, monospace; }
