@@ -1,20 +1,320 @@
-/* Dark operations-console base. This is the prototype's OWN visual language
-   (an ops dashboard), independent of the portfolio's editorial brand. */
+/* ── Thermal Arteries — base + structural layout ───────────────────────────
+   Token scale lives in ui/tokens.css; component presentation in
+   ui/components.css. This file owns only the shell grid, the rail/plate
+   containers, and tier behaviour — so layout rules always win over
+   presentation (they are declared last).
+
+   The prototype's own visual language: a dark, matte operations console,
+   independent of the portfolio's editorial brand. */
+@import "./ui/tokens.css";
+@import "./ui/components.css";
+
 :root {
-  --bg: #0a0c10;
-  --grid: #141821;
-  --card: rgba(255, 255, 255, 0.96);
-  --card-ink: #1a1d24;
-  --muted: #8a9199;
-  --temp: #3b82f6; /* blue  — temperature / cool */
-  --good: #22c55e; /* green — comfort / farm / revenue-positive */
-  --warn: #f59e0b; /* amber — energy / heat stress */
-  --hot: #ef4444; /* red   — critical heat */
-  font-family: ui-sans-serif, -apple-system, "Segoe UI", Roboto, sans-serif;
+  /* Rail module padding. Shared with components.css, where expanded asset
+     rows bleed by exactly this amount to reach the rail edge. */
+  --module-pad: 14px;
+  font-family: var(--font-sans);
 }
 
 * { box-sizing: border-box; }
-html, body, #root { height: 100%; margin: 0; }
-body { background: var(--bg); color: #e6e8ec; overflow: hidden; }
+html, body, #root { margin: 0; }
 
-.mono { font-family: ui-monospace, "SF Mono", Menlo, monospace; }
+body {
+  background: var(--shell);
+  color: var(--ink);
+  /* Operations readout: every changing figure is tabular, so digits never
+     re-flow as values update. */
+  font-variant-numeric: tabular-nums;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* ── Tier-conditional page scroll ─────────────────────────────────────────
+   At ≥1024 the shell owns the viewport and the rails scroll internally;
+   below that the page scrolls normally. */
+@media (min-width: 1024px) {
+  html, body, #root { height: 100%; }
+  body { overflow: hidden; }
+}
+@media (max-width: 1023.98px) {
+  body { overflow-y: auto; }
+}
+
+/* ── Tier A/B — three columns ─────────────────────────────────────────────
+   Rails are clamped, so all surplus width above ~1600px flows to the centre
+   cell rather than widening the rails. */
+.shell {
+  --shell-pad: clamp(16px, 1.5vw, 24px);
+  --shell-gap: clamp(16px, 1.5vw, 24px);
+  --rail-w: clamp(300px, 22vw, 340px);
+  --plate-header-h: 44px;
+  --plate-legend-h: 36px;
+
+  /* `position: relative` here and on `.module` is load-bearing, not cosmetic:
+     `.visually-hidden` uses `position: absolute`, and without a positioned
+     ancestor its containing block is the initial containing block — which lets
+     it escape the rails' `overflow: auto` AND `body`'s clip, adding phantom
+     scrollable height to the viewport at tiers that must not scroll. */
+  position: relative;
+  display: grid;
+  grid-template-columns: var(--rail-w) minmax(640px, 1fr) var(--rail-w);
+  grid-template-rows: minmax(0, 1fr) auto;
+  grid-template-areas:
+    "monitor scene control"
+    "utility utility utility";
+  gap: var(--shell-gap);
+  padding: var(--shell-pad);
+  min-height: 0;
+}
+@media (min-width: 1024px) {
+  .shell { height: 100%; }
+}
+
+/* Continuous rail surface: the rail IS the surface, modules are subdivisions
+   of it separated by hairlines — not a stack of floating cards. */
+.rail {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: auto;
+  border-radius: var(--r-lg);
+  background: var(--surface);
+}
+.rail--monitor { grid-area: monitor; }
+.rail--control { grid-area: control; }
+.rail > * + * { border-top: 1px solid var(--rule); }
+
+.module {
+  position: relative;
+  padding: var(--module-pad);
+  min-width: 0;
+}
+/* Wraps rather than overflows: in the band tiers a module cell is ~165px, too
+   narrow for a label plus a status chip on one line. Truncating is not an
+   option when the meta carries a warning, so the chip drops to its own line
+   only where it must. */
+.module__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--sp-1) var(--sp-2);
+}
+.module__meta { white-space: nowrap; }
+.module__label { margin: 0; min-width: 0; }
+
+/* ── ScenePlate — three DOM rows ──────────────────────────────────────────
+   The canvas row contains WebGL only; header and legend are siblings, never
+   overlays, so the scene needs no reserved bands inside its rendering box.
+   Row heights are fixed per tier, so state changes in the header cannot
+   resize the canvas. */
+.plate-cell {
+  grid-area: scene;
+  display: grid;
+  min-height: 0;
+}
+.plate {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  border-radius: var(--r-lg);
+  background: var(--plate);
+}
+.plate__header,
+.plate__legend {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-4);
+  padding: 0 var(--sp-4);
+  overflow: hidden;
+  white-space: nowrap;
+}
+.plate__header {
+  min-height: var(--plate-header-h);
+  border-bottom: 1px solid var(--rule);
+}
+.plate__legend {
+  min-height: var(--plate-legend-h);
+  border-top: 1px solid var(--rule);
+}
+/* Fixed row heights are a contract with the scene: the header and legend must
+   never wrap, or a longer route label (or an appearing selection) would change
+   the canvas height. Items truncate instead of wrapping. */
+.plate__header > *,
+.plate__legend > * {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.plate__title,
+.legend__geometry { flex: 0 1 auto; }
+.plate__selected,
+.plate__hold,
+.plate__hint,
+.legend__item:first-child { flex: 0 0 auto; }
+.plate__hint { margin-left: auto; }
+
+/* min-width/min-height 0 + clipping are load-bearing: the WebGL <canvas> has
+   an intrinsic size, which would otherwise become this grid item's automatic
+   minimum and stop the scene box from ever shrinking when the container
+   narrows. */
+.plate__canvas {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* Scene failure fallback — occupies the canvas row only, so the rails stay
+   live when WebGL cannot start. */
+.scene-fallback {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: var(--sp-2);
+  height: 100%;
+  padding: var(--sp-4);
+}
+.scene-fallback__title,
+.scene-fallback__note,
+.scene-fallback__detail { margin: 0; }
+.scene-fallback__reason { max-width: 46ch; margin: 0; }
+.scene-fallback__detail {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ── Utility row ──────────────────────────────────────────────────────────── */
+.shell__utility { grid-area: utility; }
+.utility {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-3);
+}
+.utility__note { margin: 0; }
+
+/* ── Tier C — 1024–1329: two columns ──────────────────────────────────────
+   The monitor rail becomes a band above the scene + a single scrolling
+   control rail. The scene keeps a wide box rather than being squeezed into a
+   third column below its 640px floor. */
+@media (max-width: 1329.98px) {
+  .shell {
+    --plate-header-h: 40px;
+    --plate-legend-h: 32px;
+  }
+}
+
+/* In the band tiers the monitor rail's height is set by its TALLEST module, so
+   Network Assets (five disclosure rows) must stay tighter than the metric
+   modules or it adds a second band row and steals height from the scene. */
+@media (min-width: 768px) and (max-width: 1329.98px) {
+  .arow__control { padding: 2px 0; font-size: var(--fs-label); }
+  .arow__value { font-size: var(--fs-label); }
+}
+
+@media (min-width: 1024px) and (max-width: 1329.98px) {
+  .shell {
+    --shell-pad: 16px;
+    --shell-gap: 16px;
+    --rail-w: 320px;
+    grid-template-columns: minmax(0, 1fr) var(--rail-w);
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    grid-template-areas:
+      "monitor monitor"
+      "scene   control"
+      "utility utility";
+  }
+  .rail--monitor {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(148px, 1fr));
+    align-items: start;
+    overflow: visible;
+  }
+  .rail--monitor > * + * {
+    border-top: 0;
+    border-left: 1px solid var(--rule);
+  }
+}
+
+/* ── Tier D — 768–1023: one column, page scrolls. ─────────────────────────── */
+@media (max-width: 1023.98px) {
+  .shell {
+    --shell-pad: 16px;
+    --shell-gap: 16px;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto;
+    grid-template-areas:
+      "monitor"
+      "scene"
+      "control"
+      "utility";
+  }
+  .rail { overflow: visible; }
+  .rail--monitor {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(148px, 1fr));
+    align-items: start;
+  }
+  .rail--monitor > * + * {
+    border-top: 0;
+    border-left: 1px solid var(--rule);
+  }
+  .plate__canvas { height: clamp(320px, 44vh, 480px); }
+}
+
+/* ── Tier E — <768: one column, scene first. ──────────────────────────────
+   Rails become `display: contents` so modules from both rails can interleave
+   into a single ordered flow. NOTE: this reorders VISUAL order only — DOM and
+   tab order stay canonical, so sighted keyboard order diverges here. Resolving
+   that (matchMedia-driven DOM order) is Pass 3 scope. */
+@media (max-width: 767.98px) {
+  .shell {
+    --shell-pad: 12px;
+    --shell-gap: 10px;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: none;
+  }
+  .rail { display: contents; }
+  .rail > * + * { border-top: 0; }
+  .plate-cell,
+  .shell__utility { grid-area: auto; }
+  .module {
+    border-radius: var(--r-lg);
+    background: var(--surface);
+  }
+  .rail--monitor > * + * { border-left: 0; }
+  .plate__canvas { height: clamp(280px, 38vh, 360px); }
+  .legend__thermal { display: none; }
+  .utility { flex-direction: column; align-items: flex-start; }
+
+  .module--identity { order: 1; }
+  .plate-cell { order: 2; }
+  .module--directives { order: 3; }
+  .module--grid-intelligence { order: 4; }
+  .module--revenue { order: 5; }
+  .module--ambient { order: 6; }
+  .module--comfort { order: 7; }
+  .module--reserves { order: 8; }
+  .module--timeline { order: 9; }
+  .module--estate { order: 10; }
+  .module--assets { order: 11; }
+  .module--history { order: 12; }
+  .shell__utility { order: 13; }
+}

@@ -1,29 +1,76 @@
 import { TwinCanvas } from './scene/TwinCanvas';
-import { OperatorHeader, AmbientTemp, Comfort, EnergyReserves, SeasonTimeline, Directives } from './panels/Panels';
+import { ScenePlate } from './ui/layout';
+import { SceneBoundary } from './ui/SceneBoundary';
+import {
+  IdentityStatus,
+  Revenue,
+  AmbientTemp,
+  Comfort,
+  EnergyReserves,
+  NetworkAssets,
+  ScenePlateHeader,
+  SceneLegend,
+  Directives,
+  GridIntelligence,
+  FiscalTimeline,
+  EstateFeed,
+  OperationalHistory,
+  UtilityRow,
+} from './panels';
 
-// Layout: panel rail · 3D twin · panel rail. The canvas is the centre;
-// panels arranged around it (see SPEC.md §4 for the full panel set).
+/**
+ * Layout shell only — no panel markup, no numbers, no colour decisions.
+ *
+ * DOM order below IS the canonical reading order and the tab order:
+ *
+ *   monitor rail  identity → revenue → ambient → comfort → reserves → assets
+ *   scene         plate header · canvas · plate legend
+ *   control rail  directives+ATO → grid intelligence → timeline → estate → history
+ *   utility       provenance + reset
+ *
+ * Tiers (index.css):
+ *   ≥1330  three columns, rails scroll internally, no page scroll
+ *   1024–1329  two columns — monitor rail becomes a band above scene + rail
+ *   768–1023   one column, page scrolls
+ *   <768       one column, scene first (visual order only, via CSS `order`)
+ */
 export default function App() {
   return (
-    <div style={{ height: '100%', display: 'grid', gridTemplateColumns: '300px 1fr 300px', gap: 14, padding: 14 }}>
-      <aside style={{ display: 'flex', flexDirection: 'column', gap: 12, overflow: 'auto' }}>
-        <OperatorHeader />
+    <div className="shell">
+      <h1 className="visually-hidden">
+        Thermal Arteries — Transport for London thermal grid operations
+      </h1>
+
+      <div className="rail rail--monitor">
+        <IdentityStatus />
+        <Revenue />
         <AmbientTemp />
         <Comfort />
         <EnergyReserves />
-      </aside>
+        <NetworkAssets />
+      </div>
 
-      <main style={{ position: 'relative', borderRadius: 16, overflow: 'hidden', background: '#0a0c10' }}>
-        <TwinCanvas />
-        <div className="mono" style={{ position: 'absolute', top: 12, left: 14, fontSize: 12, color: 'var(--muted)' }}>
-          THERMAL ARTERIES · drag to orbit
-        </div>
+      <main className="plate-cell">
+        <ScenePlate header={<ScenePlateHeader />} legend={<SceneLegend />}>
+          {/* Only the canvas is inside the boundary: a WebGL failure must not
+              take the eleven dashboard modules down with it. */}
+          <SceneBoundary>
+            <TwinCanvas />
+          </SceneBoundary>
+        </ScenePlate>
       </main>
 
-      <aside style={{ display: 'flex', flexDirection: 'column', gap: 12, overflow: 'auto' }}>
-        <SeasonTimeline />
+      <div className="rail rail--control">
         <Directives />
-      </aside>
+        <GridIntelligence />
+        <FiscalTimeline />
+        <EstateFeed />
+        <OperationalHistory />
+      </div>
+
+      <footer className="shell__utility">
+        <UtilityRow />
+      </footer>
     </div>
   );
 }
