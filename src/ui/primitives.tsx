@@ -1,28 +1,19 @@
 // Shared, dumb UI primitives for the panels. No store access here.
-import type { ReactNode } from 'react';
+//
+// Pass 1 keeps these as-is apart from the removal of `Card`: modules no longer
+// float as individual cards, they sit inside a continuous rail surface (see
+// `Module` in ui/layout.tsx). `Stat` and `Bar` become `ValueReadout` and
+// `Meter` — with tabular numerals, threshold ticks and ARIA — in Pass 2.
 
-export function Card({ title, children }: { title?: string; children: ReactNode }) {
-  return (
-    <div
-      style={{
-        background: 'var(--card)',
-        color: 'var(--card-ink)',
-        borderRadius: 12,
-        padding: 14,
-        boxShadow: '0 6px 20px rgba(0,0,0,0.35)',
-      }}
-    >
-      {title && (
-        <div className="mono" style={{ fontSize: 11, letterSpacing: '0.12em', color: 'var(--muted)', textTransform: 'uppercase' }}>
-          {title}
-        </div>
-      )}
-      {children}
-    </div>
-  );
-}
-
-export function Stat({ value, unit, color = 'var(--card-ink)' }: { value: string | number; unit?: string; color?: string }) {
+export function Stat({
+  value,
+  unit,
+  color = 'var(--card-ink)',
+}: {
+  value: string | number;
+  unit?: string;
+  color?: string;
+}) {
   return (
     <div style={{ display: 'flex', alignItems: 'baseline', gap: 4, marginTop: 4 }}>
       <span style={{ fontSize: 34, fontWeight: 700, color, lineHeight: 1 }}>{value}</span>
