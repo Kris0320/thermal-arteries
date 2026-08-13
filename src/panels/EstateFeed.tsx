@@ -1,6 +1,8 @@
 import { useTwin } from '../state/twinStore';
 import { RANGES } from '../sim/model';
-import { Module, KeyValues } from '../ui/layout';
+import { Module } from '../ui/layout';
+import { DataRows, StatusChip } from '../ui/primitives';
+import { Stepper } from '../ui/controls';
 
 const STEP_C = 1;
 
@@ -13,7 +15,8 @@ const STEP_C = 1;
  * superseded by §2c.
  *
  * The disabled ends are contract-derived from `RANGES.estateFeedTempC`
- * (4–30 °C), not an invented UI threshold.
+ * (4–30 °C), not an invented UI threshold — and the range is shown so a
+ * disabled control is never unexplained.
  */
 export function EstateFeed() {
   const targetC = useTwin((s) => s.estateFeedTargetTempC);
@@ -25,34 +28,22 @@ export function EstateFeed() {
     currentC < targetC ? 'Tracking up' : currentC > targetC ? 'Tracking down' : 'At target';
 
   return (
-    <Module id="estate" label="Housing Estate Feed" meta={tracking}>
-      <KeyValues
+    <Module id="estate" label="Housing Estate Feed" meta={<StatusChip>{tracking}</StatusChip>}>
+      <DataRows
         items={[
           { key: 'Current feed', value: `${currentC.toFixed(1)}°C` },
           { key: 'Target', value: `${targetC}°C` },
         ]}
       />
-      <div className="estate__controls">
-        <button
-          type="button"
-          onClick={() => adjustEstateFeed(-STEP_C)}
-          disabled={targetC <= minC}
-          aria-label={`Decrease estate feed target by ${STEP_C} degree`}
-        >
-          −
-        </button>
-        <span className="mono estate__range">
-          {minC}–{maxC}°C
-        </span>
-        <button
-          type="button"
-          onClick={() => adjustEstateFeed(STEP_C)}
-          disabled={targetC >= maxC}
-          aria-label={`Increase estate feed target by ${STEP_C} degree`}
-        >
-          +
-        </button>
-      </div>
+      <Stepper
+        decreaseLabel={`Decrease estate feed target by ${STEP_C} degree`}
+        increaseLabel={`Increase estate feed target by ${STEP_C} degree`}
+        onDecrease={() => adjustEstateFeed(-STEP_C)}
+        onIncrease={() => adjustEstateFeed(STEP_C)}
+        decreaseDisabled={targetC <= minC}
+        increaseDisabled={targetC >= maxC}
+        range={`${minC}–${maxC}°C`}
+      />
     </Module>
   );
 }

@@ -1,7 +1,6 @@
-// ── Structural layout primitives (Dashboard Pass 1) ───────────────────────
-// Structure only: these components carry no colour decisions and no design
-// tokens. The visual system (Panel/ValueReadout/Meter/tokens) lands in Pass 2.
-// No store access here — same rule as ui/primitives.tsx.
+// ── Structural layout primitives ──────────────────────────────────────────
+// Layout and containment only. Presentation lives in ui/components.css and
+// the token scale in ui/tokens.css. No store access here.
 import type { ReactNode } from 'react';
 
 /** Off-screen text that stays in the accessibility tree. */
@@ -15,27 +14,35 @@ export function VisuallyHidden({ children }: { children: ReactNode }) {
  * `.rail > * + *` in index.css).
  *
  * `id` also drives the mobile ordering hooks (`.module--<id>`), so it must be
- * stable and unique.
+ * stable and unique. `accent` draws a restrained 2px rule at the rail edge —
+ * the only module-level use of a semantic hue.
  */
 export function Module({
   id,
   label,
   meta,
+  accent,
   children,
 }: {
   id: string;
   label: string;
   meta?: ReactNode;
+  accent?: 'warn';
   children: ReactNode;
 }) {
   const headingId = `module-${id}-label`;
   return (
-    <section className={`module module--${id}`} data-module={id} aria-labelledby={headingId}>
+    <section
+      className={`module module--${id}`}
+      data-module={id}
+      data-accent={accent}
+      aria-labelledby={headingId}
+    >
       <div className="module__head">
-        <h2 className="mono module__label" id={headingId}>
+        <h2 className="module__label" id={headingId}>
           {label}
         </h2>
-        {meta !== undefined && meta !== null && <div className="mono module__meta">{meta}</div>}
+        {meta !== undefined && meta !== null && <div className="module__meta">{meta}</div>}
       </div>
       <div className="module__body">{children}</div>
     </section>
@@ -103,25 +110,11 @@ export function ExpandableRow({
         onClick={onToggle}
       >
         <span className="arow__label">{label}</span>
-        <span className="mono arow__value">{value}</span>
+        <span className="arow__value">{value}</span>
       </button>
       <div className="arow__detail" id={detailId} hidden={!expanded}>
         {children}
       </div>
     </li>
-  );
-}
-
-/** Definition rows used inside expanded asset detail and small readouts. */
-export function KeyValues({ items }: { items: { key: string; value: string }[] }) {
-  return (
-    <dl className="kv">
-      {items.map((item) => (
-        <div className="kv__row" key={item.key}>
-          <dt className="mono kv__key">{item.key}</dt>
-          <dd className="mono kv__value">{item.value}</dd>
-        </div>
-      ))}
-    </dl>
   );
 }

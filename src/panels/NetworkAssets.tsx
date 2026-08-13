@@ -1,5 +1,6 @@
 import { useTwin, type AssetId } from '../state/twinStore';
-import { Module, ExpandableRow, KeyValues } from '../ui/layout';
+import { Module, ExpandableRow } from '../ui/layout';
+import { DataRows } from '../ui/primitives';
 import { assetLabel } from './labels';
 
 /**
@@ -35,7 +36,7 @@ export function NetworkAssets() {
           expanded={selectedAssetId === 'heat-battery'}
           onToggle={() => toggle('heat-battery')}
         >
-          <KeyValues items={[{ key: 'Charge', value: `${Math.round(batteryPct)}%` }]} />
+          <DataRows items={[{ key: 'Charge', value: `${Math.round(batteryPct)}%` }]} />
         </ExpandableRow>
 
         {farms.map((farm) => (
@@ -47,7 +48,7 @@ export function NetworkAssets() {
             expanded={selectedAssetId === farm.id}
             onToggle={() => toggle(farm.id)}
           >
-            <KeyValues
+            <DataRows
               items={[
                 { key: 'Temperature', value: `${farm.tempC.toFixed(1)}°C` },
                 { key: 'Heat supply share', value: `${Math.round(farm.heatSupplyPct)}%` },
@@ -63,7 +64,7 @@ export function NetworkAssets() {
           expanded={selectedAssetId === 'estate'}
           onToggle={() => toggle('estate')}
         >
-          <KeyValues
+          <DataRows
             items={[
               { key: 'Current feed', value: `${estateCurrentC.toFixed(1)}°C` },
               { key: 'Target', value: `${estateTargetC}°C` },

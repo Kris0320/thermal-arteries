@@ -1,31 +1,94 @@
-// Shared, dumb UI primitives for the panels. No store access here.
+// Display primitives for the panels. No store access here.
 //
-// Pass 1 keeps these as-is apart from the removal of `Card`: modules no longer
-// float as individual cards, they sit inside a continuous rail surface (see
-// `Module` in ui/layout.tsx). `Stat` and `Bar` become `ValueReadout` and
-// `Meter` — with tabular numerals, threshold ticks and ARIA — in Pass 2.
+// Tone is a closed enum, not a free-form colour string: semantic hue is
+// reserved for state, so a panel cannot invent one. `temp` and `comfort` are
+// MEASURE hues (what a metric is); `warn` and `critical` are WARNING hues
+// (something is wrong).
+import type { ReactNode } from 'react';
 
-export function Stat({
+export type Tone = 'neutral' | 'temp' | 'comfort' | 'warn' | 'critical';
+
+const toneAttr = (tone: Tone) => (tone === 'neutral' ? undefined : tone);
+
+export function ValueReadout({
   value,
   unit,
-  color = 'var(--card-ink)',
+  tone = 'neutral',
+  size = 'standard',
 }: {
   value: string | number;
   unit?: string;
-  color?: string;
+  tone?: Tone;
+  size?: 'hero' | 'standard' | 'compact';
 }) {
   return (
-    <div style={{ display: 'flex', alignItems: 'baseline', gap: 4, marginTop: 4 }}>
-      <span style={{ fontSize: 34, fontWeight: 700, color, lineHeight: 1 }}>{value}</span>
-      {unit && <span style={{ fontSize: 15, color: 'var(--muted)' }}>{unit}</span>}
+    <div className={`value value--${size}`}>
+      <span className="value__num" data-tone={toneAttr(tone)}>
+        {value}
+      </span>
+      {unit && <span className="value__unit">{unit}</span>}
     </div>
   );
 }
 
-export function Bar({ pct, color = 'var(--good)' }: { pct: number; color?: string }) {
+export function Meter({
+  pct,
+  tone = 'neutral',
+  emphasis,
+  label,
+  valueText,
+}: {
+  pct: number;
+  tone?: Tone;
+  /** Tints the TRACK, so an empty meter can still carry a warning. */
+  emphasis?: 'warn';
+  label: string;
+  valueText?: string;
+}) {
+  const clamped = Math.max(0, Math.min(100, pct));
   return (
-    <div style={{ height: 6, borderRadius: 999, background: 'rgba(0,0,0,0.08)', marginTop: 10, overflow: 'hidden' }}>
-      <div style={{ width: `${Math.max(0, Math.min(100, pct))}%`, height: '100%', background: color, transition: 'width 0.4s ease' }} />
+    <div
+      className="meter"
+      data-emphasis={emphasis}
+      role="meter"
+      aria-label={label}
+      aria-valuenow={Math.round(clamped)}
+      aria-valuemin={0}
+      aria-valuemax={100}
+      aria-valuetext={valueText}
+    >
+      <div className="meter__fill" data-tone={toneAttr(tone)} style={{ width: `${clamped}%` }} />
     </div>
+  );
+}
+
+export function StatusChip({ children, tone = 'neutral' }: { children: ReactNode; tone?: Tone }) {
+  return (
+    <span className="chip" data-tone={toneAttr(tone)}>
+      {children}
+    </span>
+  );
+}
+
+/** Small, restrained marker for values the source does not directly support. */
+export function ProvenanceTag({ children, block }: { children: ReactNode; block?: boolean }) {
+  return <span className={`prov-tag${block ? ' prov-tag--block' : ''}`}>{children}</span>;
+}
+
+export function NoteBlock({ children, meta }: { children: ReactNode; meta?: boolean }) {
+  return <p className={meta ? 'note note--meta' : 'note'}>{children}</p>;
+}
+
+/** Key/value rows used in expanded asset detail and small readouts. */
+export function DataRows({ items }: { items: { key: string; value: string }[] }) {
+  return (
+    <dl className="kv">
+      {items.map((item) => (
+        <div className="kv__row" key={item.key}>
+          <dt className="kv__key">{item.key}</dt>
+          <dd className="kv__value">{item.value}</dd>
+        </div>
+      ))}
+    </dl>
   );
 }

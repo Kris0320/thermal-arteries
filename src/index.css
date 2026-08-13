@@ -1,34 +1,31 @@
-/* Dark operations-console base. This is the prototype's OWN visual language
-   (an ops dashboard), independent of the portfolio's editorial brand.
+/* ── Thermal Arteries — base + structural layout ───────────────────────────
+   Token scale lives in ui/tokens.css; component presentation in
+   ui/components.css. This file owns only the shell grid, the rail/plate
+   containers, and tier behaviour — so layout rules always win over
+   presentation (they are declared last).
 
-   PASS 1 = STRUCTURE ONLY. Everything below the "structural layout" rule is
-   layout, flow and tier behaviour. The visual system — neutral + semantic
-   token scales, Slate Console surfaces, type scale, focus rings, status
-   encoding — lands in Pass 2 and will supersede the provisional surface and
-   rule values used here. */
+   The prototype's own visual language: a dark, matte operations console,
+   independent of the portfolio's editorial brand. */
+@import "./ui/tokens.css";
+@import "./ui/components.css";
+
 :root {
-  --bg: #0a0c10;
-  --grid: #141821;
-  --card: rgba(255, 255, 255, 0.96);
-  --card-ink: #1a1d24;
-  --muted: #8a9199;
-  --temp: #3b82f6; /* blue  — temperature / cool */
-  --good: #22c55e; /* green — comfort / farm / revenue-positive */
-  --warn: #f59e0b; /* amber — energy / heat stress */
-  --hot: #ef4444; /* red   — critical heat */
-
-  /* provisional, Pass 1 only — replaced by the Pass 2 token layer */
-  --rule-on-card: rgba(0, 0, 0, 0.1);
-  --rule-on-dark: rgba(255, 255, 255, 0.1);
-
-  font-family: ui-sans-serif, -apple-system, "Segoe UI", Roboto, sans-serif;
+  /* Rail module padding. Shared with components.css, where expanded asset
+     rows bleed by exactly this amount to reach the rail edge. */
+  --module-pad: 14px;
+  font-family: var(--font-sans);
 }
 
 * { box-sizing: border-box; }
 html, body, #root { margin: 0; }
-body { background: var(--bg); color: #e6e8ec; }
 
-.mono { font-family: ui-monospace, "SF Mono", Menlo, monospace; }
+body {
+  background: var(--shell);
+  color: var(--ink);
+  /* Operations readout: every changing figure is tabular, so digits never
+     re-flow as values update. */
+  font-variant-numeric: tabular-nums;
+}
 
 .visually-hidden {
   position: absolute;
@@ -42,9 +39,9 @@ body { background: var(--bg); color: #e6e8ec; }
   white-space: nowrap;
 }
 
-/* ── Structural layout ───────────────────────────────────────────────────
-   Tier-conditional page scroll: at ≥1024 the shell owns the viewport and the
-   rails scroll internally; below that the page scrolls normally. */
+/* ── Tier-conditional page scroll ─────────────────────────────────────────
+   At ≥1024 the shell owns the viewport and the rails scroll internally;
+   below that the page scrolls normally. */
 @media (min-width: 1024px) {
   html, body, #root { height: 100%; }
   body { overflow: hidden; }
@@ -53,8 +50,9 @@ body { background: var(--bg); color: #e6e8ec; }
   body { overflow-y: auto; }
 }
 
-/* Tier A/B — three columns. Rails are clamped, so all surplus width above
-   ~1600px flows to the centre cell rather than widening the rails. */
+/* ── Tier A/B — three columns ─────────────────────────────────────────────
+   Rails are clamped, so all surplus width above ~1600px flows to the centre
+   cell rather than widening the rails. */
 .shell {
   --shell-pad: clamp(16px, 1.5vw, 24px);
   --shell-gap: clamp(16px, 1.5vw, 24px);
@@ -82,50 +80,44 @@ body { background: var(--bg); color: #e6e8ec; }
   .shell { height: 100%; }
 }
 
-/* Continuous rail surface: the rail is the surface, modules are subdivisions
-   of it separated by hairlines — not ten floating cards. */
+/* Continuous rail surface: the rail IS the surface, modules are subdivisions
+   of it separated by hairlines — not a stack of floating cards. */
 .rail {
   display: flex;
   flex-direction: column;
   min-height: 0;
   overflow: auto;
-  border-radius: 12px;
-  background: var(--card);
-  color: var(--card-ink);
+  border-radius: var(--r-lg);
+  background: var(--surface);
 }
 .rail--monitor { grid-area: monitor; }
 .rail--control { grid-area: control; }
-.rail > * + * { border-top: 1px solid var(--rule-on-card); }
+.rail > * + * { border-top: 1px solid var(--rule); }
 
-.module { position: relative; padding: 14px; min-width: 0; }
+.module {
+  position: relative;
+  padding: var(--module-pad);
+  min-width: 0;
+}
+/* Wraps rather than overflows: in the band tiers a module cell is ~165px, too
+   narrow for a label plus a status chip on one line. Truncating is not an
+   option when the meta carries a warning, so the chip drops to its own line
+   only where it must. */
 .module__head {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
   justify-content: space-between;
-  gap: 10px;
+  gap: var(--sp-1) var(--sp-2);
 }
-.module__label {
-  margin: 0;
-  font-size: 11px;
-  font-weight: 500;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: var(--muted);
-}
-.module__meta {
-  font-size: 10px;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--muted);
-  white-space: nowrap;
-}
-.module__body > :first-child { margin-top: 0; }
-.module p { margin: 6px 0 0; }
+.module__meta { white-space: nowrap; }
+.module__label { margin: 0; min-width: 0; }
 
-/* ScenePlate — three DOM rows. The canvas row contains WebGL only; the header
-   and legend are siblings, never overlays, so the scene needs no reserved
-   bands inside its rendering box. Row heights are fixed per tier, so state
-   changes in the header cannot resize the canvas. */
+/* ── ScenePlate — three DOM rows ──────────────────────────────────────────
+   The canvas row contains WebGL only; header and legend are siblings, never
+   overlays, so the scene needs no reserved bands inside its rendering box.
+   Row heights are fixed per tier, so state changes in the header cannot
+   resize the canvas. */
 .plate-cell {
   grid-area: scene;
   display: grid;
@@ -138,27 +130,25 @@ body { background: var(--bg); color: #e6e8ec; }
   min-width: 0;
   min-height: 0;
   overflow: hidden;
-  border-radius: 12px;
-  background: var(--bg);
+  border-radius: var(--r-lg);
+  background: var(--plate);
 }
 .plate__header,
 .plate__legend {
   display: flex;
   align-items: center;
-  gap: 14px;
-  padding: 0 14px;
+  gap: var(--sp-4);
+  padding: 0 var(--sp-4);
   overflow: hidden;
-  font-size: 11px;
-  color: var(--muted);
   white-space: nowrap;
 }
 .plate__header {
   min-height: var(--plate-header-h);
-  border-bottom: 1px solid var(--rule-on-dark);
+  border-bottom: 1px solid var(--rule);
 }
 .plate__legend {
   min-height: var(--plate-legend-h);
-  border-top: 1px solid var(--rule-on-dark);
+  border-top: 1px solid var(--rule);
 }
 /* Fixed row heights are a contract with the scene: the header and legend must
    never wrap, or a longer route label (or an appearing selection) would change
@@ -176,6 +166,7 @@ body { background: var(--bg); color: #e6e8ec; }
 .plate__hint,
 .legend__item:first-child { flex: 0 0 auto; }
 .plate__hint { margin-left: auto; }
+
 /* min-width/min-height 0 + clipping are load-bearing: the WebGL <canvas> has
    an intrinsic size, which would otherwise become this grid item's automatic
    minimum and stop the scene box from ever shrinking when the container
@@ -187,173 +178,55 @@ body { background: var(--bg); color: #e6e8ec; }
   overflow: hidden;
 }
 
-.shell__utility { grid-area: utility; }
-.utility {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-}
-.utility__note {
-  margin: 0;
-  font-size: 10px;
-  color: var(--muted);
-}
-
-/* ── Module internals (structure only) ───────────────────────────────────── */
-.assets { margin: 0; padding: 0; list-style: none; }
-.arow + .arow { border-top: 1px solid var(--rule-on-card); }
-.arow__control {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 10px;
-  width: 100%;
-  padding: 6px 0;
-  font: inherit;
-  color: inherit;
-  text-align: left;
-  background: none;
-  border: 0;
-  cursor: pointer;
-}
-.arow__value { font-size: 12px; }
-.arow__detail { padding: 0 0 8px; }
-
-.kv { margin: 6px 0 0; }
-.kv__row { display: flex; justify-content: space-between; gap: 10px; }
-.kv__key { font-size: 10px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
-.kv__value { font-size: 12px; }
-
-.dir__options { display: grid; gap: 4px; margin-top: 8px; }
-.dir__option {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding: 8px;
-  font: inherit;
-  color: inherit;
-  text-align: left;
-  background: none;
-  border: 1px solid var(--rule-on-card);
-  border-radius: 6px;
-  cursor: pointer;
-}
-.dir__option[data-selected] { border-color: currentColor; }
-.dir__dest,
-.dir__prov { font-size: 10px; color: var(--muted); }
-.dir__state { font-size: 11px; }
-.ato {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  width: 100%;
-  margin-top: 8px;
-  padding: 8px;
-  font: inherit;
-  color: inherit;
-  background: none;
-  border: 1px solid var(--rule-on-card);
-  border-radius: 6px;
-  cursor: pointer;
-}
-.prov { font-size: 10px; color: var(--muted); }
-
-.tl__quarters {
-  display: flex;
-  gap: 10px;
-  margin: 8px 0 0;
-  padding: 0;
-  list-style: none;
-  font-size: 11px;
-  color: var(--muted);
-}
-.tl__q[data-current] { color: var(--card-ink); font-weight: 700; }
-.tl__advance { margin-top: 8px; font: inherit; font-size: 12px; cursor: pointer; }
-
-.estate__controls { display: flex; align-items: center; gap: 10px; margin-top: 8px; }
-.estate__controls button { font: inherit; cursor: pointer; }
-.estate__controls button:disabled { cursor: not-allowed; }
-.estate__range { font-size: 10px; color: var(--muted); }
-
-/* Two lines per record: period + revenue on line 1, status on line 2 with the
-   full row width. Three columns cannot coexist in a 300–340px rail without the
-   values running together, and abbreviating the status is not an option. */
-.hist { margin: 8px 0 0; padding: 0; list-style: none; }
-.hist__record { padding: 7px 0; }
-.hist__record:first-child { padding-top: 0; }
-.hist__record + .hist__record { border-top: 1px solid var(--rule-on-card); }
-.hist__line {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 10px;
-}
-.hist__period { font-size: 11px; }
-.hist__delta {
-  flex: 0 0 auto;
-  font-size: 11px;
-  text-align: right;
-  white-space: nowrap;
-}
-.hist__status { margin-top: 3px; font-size: 12px; }
-.empty { font-size: 11px; color: var(--muted); }
-
 /* Scene failure fallback — occupies the canvas row only, so the rails stay
-   live when WebGL cannot start. Sits on the dark plate, hence light text. */
+   live when WebGL cannot start. */
 .scene-fallback {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
   justify-content: center;
-  gap: 8px;
+  gap: var(--sp-2);
   height: 100%;
-  padding: 16px;
-  color: var(--muted);
+  padding: var(--sp-4);
 }
-.scene-fallback__title {
-  margin: 0;
-  font-size: 12px;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-}
-.scene-fallback__reason {
-  max-width: 46ch;
-  margin: 0;
-  font-size: 13px;
-  color: #e6e8ec;
-}
+.scene-fallback__title,
 .scene-fallback__note,
-.scene-fallback__detail { margin: 0; font-size: 10px; }
+.scene-fallback__detail { margin: 0; }
+.scene-fallback__reason { max-width: 46ch; margin: 0; }
 .scene-fallback__detail {
   max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.scene-fallback__retry { font: inherit; font-size: 12px; cursor: pointer; }
 
-/* ── Tier C — 1024–1329: two columns. The monitor rail becomes a band above
-   the scene + a single scrolling control rail. The scene keeps a wide box
-   rather than being squeezed into a third column below its 640px floor. */
+/* ── Utility row ──────────────────────────────────────────────────────────── */
+.shell__utility { grid-area: utility; }
+.utility {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-3);
+}
+.utility__note { margin: 0; }
+
+/* ── Tier C — 1024–1329: two columns ──────────────────────────────────────
+   The monitor rail becomes a band above the scene + a single scrolling
+   control rail. The scene keeps a wide box rather than being squeezed into a
+   third column below its 640px floor. */
 @media (max-width: 1329.98px) {
   .shell {
     --plate-header-h: 40px;
     --plate-legend-h: 32px;
   }
 }
+
 /* In the band tiers the monitor rail's height is set by its TALLEST module, so
    Network Assets (five disclosure rows) must stay tighter than the metric
    modules or it adds a second band row and steals height from the scene. */
 @media (min-width: 768px) and (max-width: 1329.98px) {
-  .arow__control { padding: 2px 0; font-size: 11px; }
-  .arow__label {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .arow__value { font-size: 11px; }
+  .arow__control { padding: 2px 0; font-size: var(--fs-label); }
+  .arow__value { font-size: var(--fs-label); }
 }
 
 @media (min-width: 1024px) and (max-width: 1329.98px) {
@@ -376,11 +249,11 @@ body { background: var(--bg); color: #e6e8ec; }
   }
   .rail--monitor > * + * {
     border-top: 0;
-    border-left: 1px solid var(--rule-on-card);
+    border-left: 1px solid var(--rule);
   }
 }
 
-/* ── Tier D — 768–1023: one column, page scrolls. */
+/* ── Tier D — 768–1023: one column, page scrolls. ─────────────────────────── */
 @media (max-width: 1023.98px) {
   .shell {
     --shell-pad: 16px;
@@ -401,12 +274,12 @@ body { background: var(--bg); color: #e6e8ec; }
   }
   .rail--monitor > * + * {
     border-top: 0;
-    border-left: 1px solid var(--rule-on-card);
+    border-left: 1px solid var(--rule);
   }
   .plate__canvas { height: clamp(320px, 44vh, 480px); }
 }
 
-/* ── Tier E — <768: one column, scene first.
+/* ── Tier E — <768: one column, scene first. ──────────────────────────────
    Rails become `display: contents` so modules from both rails can interleave
    into a single ordered flow. NOTE: this reorders VISUAL order only — DOM and
    tab order stay canonical, so sighted keyboard order diverges here. Resolving
@@ -423,9 +296,8 @@ body { background: var(--bg); color: #e6e8ec; }
   .plate-cell,
   .shell__utility { grid-area: auto; }
   .module {
-    border-radius: 10px;
-    background: var(--card);
-    color: var(--card-ink);
+    border-radius: var(--r-lg);
+    background: var(--surface);
   }
   .rail--monitor > * + * { border-left: 0; }
   .plate__canvas { height: clamp(280px, 38vh, 360px); }

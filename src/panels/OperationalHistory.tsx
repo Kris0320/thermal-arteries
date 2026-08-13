@@ -24,14 +24,14 @@ export function OperationalHistory() {
   return (
     <Module id="history" label="Operational History" meta={`${history.length} recorded`}>
       {history.length === 0 ? (
-        <p className="mono empty">No completed quarters recorded.</p>
+        <p className="empty">No completed quarters recorded.</p>
       ) : (
         <ol className="hist">
           {history.map((entry, i) => (
             <li className="hist__record" key={`${entry.fiscalYear}-${entry.quarter}-${i}`}>
               <div className="hist__line">
-                <span className="mono hist__period">{formatHistoryPeriod(entry)}</span>
-                <span className="mono hist__delta">
+                <span className="hist__period">{formatHistoryPeriod(entry)}</span>
+                <span className="hist__delta">
                   <VisuallyHidden>Revenue change </VisuallyHidden>
                   {entry.revenueDeltaGbp > 0 ? (
                     `+£${entry.revenueDeltaGbp.toLocaleString()}`

@@ -12,6 +12,7 @@
 // A context LOST later (a `webglcontextlost` event) is not a thrown error and
 // is not covered here; that belongs to the scene workstream.
 import { Component, type ErrorInfo, type ReactNode } from 'react';
+import { ActionButton } from './controls';
 
 /** Factual capability probe, used only to word the fallback correctly. */
 function webglAvailable(): boolean {
@@ -27,17 +28,17 @@ function SceneFallback({ error, onRetry }: { error: Error; onRetry: () => void }
   const noWebgl = !webglAvailable();
   return (
     <div className="scene-fallback" role="status">
-      <p className="mono scene-fallback__title">Scene unavailable</p>
+      <p className="scene-fallback__title">Scene unavailable</p>
       <p className="scene-fallback__reason">
         {noWebgl
           ? 'WebGL could not start in this browser, so the subsurface twin cannot render.'
           : 'The subsurface twin failed to start.'}
       </p>
-      <p className="mono scene-fallback__note">All dashboard panels remain live.</p>
-      <button type="button" className="scene-fallback__retry" onClick={onRetry}>
+      <p className="scene-fallback__note">All dashboard panels remain live.</p>
+      <ActionButton className="scene-fallback__retry" onClick={onRetry}>
         Retry scene
-      </button>
-      <p className="mono scene-fallback__detail" title={error.message}>
+      </ActionButton>
+      <p className="scene-fallback__detail" title={error.message}>
         {error.message}
       </p>
     </div>

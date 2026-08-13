@@ -1,6 +1,7 @@
 import { useTwin } from '../state/twinStore';
 import { selectGridIntelligence, selectOperationalStatus, STATUS_LABELS } from '../state/selectors';
 import { Module } from '../ui/layout';
+import { NoteBlock } from '../ui/primitives';
 
 /**
  * Grid Intelligence — sits directly beneath Operating Directives + ATO,
@@ -15,8 +16,8 @@ export function GridIntelligence() {
   const status = useTwin(selectOperationalStatus);
   return (
     <Module id="grid-intelligence" label="Grid Intelligence">
-      <p className="gi__note">{note}</p>
-      <p className="mono gi__status">Status: {STATUS_LABELS[status]}</p>
+      <NoteBlock>{note}</NoteBlock>
+      <NoteBlock meta>Status · {STATUS_LABELS[status]}</NoteBlock>
     </Module>
   );
 }

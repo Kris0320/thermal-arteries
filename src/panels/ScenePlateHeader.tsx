@@ -15,12 +15,12 @@ export function ScenePlateHeader() {
 
   return (
     <>
-      <span className="mono plate__title">Thermal Arteries · Subsurface Twin</span>
+      <span className="plate__title">Thermal Arteries · Subsurface Twin</span>
       {selectedAssetId && (
-        <span className="mono plate__selected">{assetLabel(selectedAssetId, farms)}</span>
+        <span className="plate__selected">{assetLabel(selectedAssetId, farms)}</span>
       )}
-      {!atoEnabled && <span className="mono plate__hold">Manual hold</span>}
-      <span className="mono plate__hint">Drag to orbit</span>
+      {!atoEnabled && <span className="plate__hold">Manual hold</span>}
+      <span className="plate__hint">Drag to orbit</span>
     </>
   );
 }

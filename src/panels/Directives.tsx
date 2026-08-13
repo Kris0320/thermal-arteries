@@ -6,9 +6,11 @@ import {
   selectDirectiveActive,
 } from '../state/selectors';
 import { Module } from '../ui/layout';
+import { ProvenanceTag } from '../ui/primitives';
+import { SegmentedControl, Toggle, type SegmentedOption } from '../ui/controls';
 import { DESTINATION_LABELS } from './labels';
 
-/** Source order of the four Operating Directives (left → right). */
+/** Source order of the four Operating Directives. */
 const DIRECTIVE_ORDER: OperatingDirective[] = [
   'passenger_priority',
   'farm_supply',
@@ -16,15 +18,27 @@ const DIRECTIVE_ORDER: OperatingDirective[] = [
   'revenue_priority',
 ];
 
+const OPTIONS: SegmentedOption<OperatingDirective>[] = DIRECTIVE_ORDER.map((d) => ({
+  value: d,
+  name: DIRECTIVE_LABELS[d],
+  detail: DESTINATION_LABELS[destinationForDirective(d)],
+  provenance: INFERRED_DESTINATION_MAPPINGS.includes(d) ? 'Inferred mapping' : undefined,
+}));
+
 /**
  * Operating Directives + ATO.
  *
  * A directive is a remembered OBJECTIVE; it is actively EXECUTED only while
- * ATO is on (SPEC §2c). The two are therefore encoded separately: selection
- * via `aria-checked`, execution via the state line and `data-executing`.
+ * ATO is on (SPEC §2c). Selection and execution are therefore separate visual
+ * channels: selection raises the row and marks it checked, execution fills the
+ * marker and solidifies the accent rule.
  *
- * Keyboard note: every option is tabbable in Pass 1. Roving tabindex with
- * arrow-key navigation is Pass 3 scope.
+ * ATO's indicator is deliberately NEUTRAL, not green/amber — autopilot is an
+ * operating mode, not a measured state, and semantic hue is reserved for
+ * measures and warnings.
+ *
+ * Keyboard note: every option is tabbable. Roving tabindex with arrow-key
+ * navigation is Pass 3 scope.
  */
 export function Directives() {
   const directive = useTwin((s) => s.directive);
@@ -35,51 +49,32 @@ export function Directives() {
 
   return (
     <Module id="directives" label="Operating Directives" meta={executing ? 'Executing' : 'Held'}>
-      <div className="dir__options" role="radiogroup" aria-label="Operating directive">
-        {DIRECTIVE_ORDER.map((d) => {
-          const selected = d === directive;
-          return (
-            <button
-              key={d}
-              type="button"
-              role="radio"
-              aria-checked={selected}
-              className="dir__option"
-              data-selected={selected || undefined}
-              data-executing={(selected && executing) || undefined}
-              onClick={() => setDirective(d)}
-            >
-              <span className="dir__name">{DIRECTIVE_LABELS[d]}</span>
-              <span className="mono dir__dest">{DESTINATION_LABELS[destinationForDirective(d)]}</span>
-              {INFERRED_DESTINATION_MAPPINGS.includes(d) && (
-                <span className="mono dir__prov">Inferred mapping</span>
-              )}
-            </button>
-          );
-        })}
-      </div>
+      <SegmentedControl
+        label="Operating directive"
+        options={OPTIONS}
+        selected={directive}
+        executing={executing}
+        onSelect={setDirective}
+      />
 
-      <p className="mono dir__state" data-executing={executing || undefined}>
+      <p className="seg__state" data-executing={executing || undefined}>
         {executing
           ? `Executing → ${DESTINATION_LABELS[destinationForDirective(directive)]}`
           : 'Held — objective remembered, routing paused'}
       </p>
 
-      <button
-        type="button"
-        role="switch"
-        aria-checked={atoEnabled}
-        className="ato"
-        onClick={toggleAto}
-      >
-        <span>ATO · Autopilot</span>
-        <span className="mono">{atoEnabled ? 'Enabled' : 'Off'}</span>
-      </button>
+      <Toggle
+        label="ATO · Autopilot"
+        checked={atoEnabled}
+        onLabel="Enabled"
+        offLabel="Off"
+        onToggle={toggleAto}
+      />
 
       {!atoEnabled && (
-        <p className="mono prov">
+        <ProvenanceTag block>
           Manual hold is a prototype extension — the source shows ATO enabled throughout.
-        </p>
+        </ProvenanceTag>
       )}
     </Module>
   );

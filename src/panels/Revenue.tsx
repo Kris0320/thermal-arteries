@@ -1,17 +1,19 @@
 import { useTwin } from '../state/twinStore';
 import { Module } from '../ui/layout';
-import { Stat } from '../ui/primitives';
+import { ValueReadout } from '../ui/primitives';
 
 /**
- * Network Revenue — cumulative. Rendered in default ink: revenue is a
- * magnitude, not a status, so it carries no semantic hue (the baseline's
- * green is deliberately not carried forward).
+ * Network Revenue — cumulative, and the monitoring rail's single hero value.
+ *
+ * Neutral ink by design: revenue is a magnitude, not a status. Colouring it
+ * green would assert that more revenue is a positive *measured state*, which
+ * is exactly the kind of unearned claim this interface avoids.
  */
 export function Revenue() {
   const revenue = useTwin((s) => s.cumulativeRevenueGbp);
   return (
     <Module id="revenue" label="Network Revenue">
-      <Stat value={`£${revenue.toLocaleString()}`} />
+      <ValueReadout size="hero" value={`£${revenue.toLocaleString()}`} tone="neutral" />
     </Module>
   );
 }

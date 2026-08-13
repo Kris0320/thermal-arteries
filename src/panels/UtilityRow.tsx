@@ -4,6 +4,7 @@ import {
   INFERRED_DESTINATION_MAPPINGS,
   destinationForDirective,
 } from '../state/selectors';
+import { ActionButton } from '../ui/controls';
 import { DESTINATION_LABELS } from './labels';
 
 /**
@@ -21,12 +22,12 @@ export function UtilityRow() {
 
   return (
     <div className="utility">
-      <p className="mono utility__note">
+      <p className="utility__note">
         Speculative prototype · TwinState v2 · Inferred mapping: {inferred}
       </p>
-      <button type="button" className="utility__reset" onClick={reset}>
+      <ActionButton className="utility__reset" variant="quiet" onClick={reset}>
         Reset to reference snapshot
-      </button>
+      </ActionButton>
     </div>
   );
 }

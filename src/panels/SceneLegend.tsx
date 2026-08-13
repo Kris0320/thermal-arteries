@@ -14,11 +14,11 @@ export function SceneLegend() {
   const destination = useTwin(selectHeatDestination);
   return (
     <>
-      <span className="mono legend__item">Heat route: {DESTINATION_LABELS[destination]}</span>
-      <span className="mono legend__item legend__thermal">
+      <span className="legend__item">Heat route: {DESTINATION_LABELS[destination]}</span>
+      <span className="legend__item legend__thermal">
         Thermal colour key: pending scene refinement
       </span>
-      <span className="mono legend__item legend__geometry">
+      <span className="legend__item legend__geometry">
         Geometry: functional topology (provisional)
       </span>
     </>
