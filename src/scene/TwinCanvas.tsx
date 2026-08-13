@@ -16,6 +16,7 @@ import { ARTERY_Z, BATTERY_X, ESTATE_X } from './network';
 
 const FOV = 32;
 
+
 /** Analytic bounds of the network (stable — no traversal, no first-frame pop). */
 const BOUNDS = new Box3(
   new Vector3(BATTERY_X - 0.55, -0.05, ARTERY_Z[0] - 0.55),
@@ -161,10 +162,16 @@ export function TwinCanvas() {
   const visible = useDocumentVisible();
   const reducedMotion = usePrefersReducedMotion();
 
-  // Integrated GPUs are the realistic target here, so the ceiling stays low.
+  // Integrated GPUs are the realistic target, and total cost scales with
+  // canvasArea × dpr² — so the ceiling DROPS on the widest layouts, where the
+  // canvas is largest. Measured on Intel UHD 630 at 2048: DPR 1.75 gave a
+  // 3.77Mpx buffer at ~47fps; 1.5 brings that to ~2.8Mpx.
   const dprCap = useMemo(() => {
     if (typeof window === 'undefined') return 1.5;
-    return window.innerWidth < 700 ? 1.25 : 1.75;
+    const w = window.innerWidth;
+    if (w < 700) return 1.25; // small canvas, keep text crisp cheaply
+    if (w < 1600) return 1.75;
+    return 1.5; // widest layouts: biggest canvas, so cap harder
   }, []);
 
   const defaultAzimuth = MathUtils.degToRad(45);
@@ -174,14 +181,20 @@ export function TwinCanvas() {
       camera={{ fov: FOV, position: [7, 5, 8] }}
       dpr={[1, dprCap]}
       frameloop={visible ? 'always' : 'never'}
-      gl={{ antialias: true, powerPreference: 'high-performance' }}
+      // `default` (not `high-performance`): on dual-GPU Macs the latter forces
+      // the discrete card. This scene is ~40 meshes with no post-processing, so
+      // the integrated GPU is ample and stays cooler and cheaper on memory.
+      gl={{ antialias: true, powerPreference: 'default' }}
     >
       {/* Must equal tokens.plate, or a seam appears against the header/legend rows. */}
       <color attach="background" args={[SCENE_TOKENS.plate]} />
 
-      <ambientLight intensity={0.62} />
-      <directionalLight position={[6, 9, 5]} intensity={1.05} />
-      <directionalLight position={[-7, 4, -5]} intensity={0.28} />
+      {/* Ambient lowered from 0.62 → 0.44 so form reads through shading rather
+          than flat fill; key raised, plus a low rim for edge separation. */}
+      <ambientLight intensity={0.44} />
+      <directionalLight position={[6, 9, 5]} intensity={1.18} />
+      <directionalLight position={[-7, 4, -5]} intensity={0.3} />
+      <directionalLight position={[-2, 3.5, -8]} intensity={0.22} />
 
       <CameraRig controls={controls} />
       <TwinScene reducedMotion={reducedMotion} />
