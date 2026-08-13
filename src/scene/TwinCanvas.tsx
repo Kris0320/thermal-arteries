@@ -1,117 +1,204 @@
-// ── Area B — the 3D digital twin (react-three-fiber) ──────────────────────
-// v1 = PROCEDURAL primitives (no Blender needed): grid floor + artery pipes
-// + farm stacks + heat battery. Colour/flow react to TwinState.mode.
-// This is a starting skeleton — refine geometry, flow shader, and labels.
-import { Canvas, useFrame } from '@react-three/fiber';
-import { OrbitControls, Grid, Html } from '@react-three/drei';
-import { useRef } from 'react';
-import type { Mesh, MeshStandardMaterial } from 'three';
-import { useTwin } from '../state/twinStore';
-import { selectHeatDestination } from '../state/selectors';
-import type { HeatDestination } from '../state/twinStore';
+// ── Scene root: canvas, camera framing, controls, motion policy ───────────
+// Composition rules (Pass 1):
+//   • narrow perspective camera (32° FOV) — near-ortho stability, but keeps
+//     the depth cue that makes the attached nodes readable;
+//   • framing is COMPUTED from the network bounds and the live container
+//     aspect, never hardcoded, so 0.93:1 → 1.64:1 all frame safely;
+//   • pan disabled (in a ~650px canvas, panning loses the model);
+//   • orbit limited, damped, and NEVER auto-rotating.
+import { Canvas, useFrame, useThree } from '@react-three/fiber';
+import { OrbitControls } from '@react-three/drei';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Box3, MathUtils, Vector3, type PerspectiveCamera } from 'three';
+import { SCENE_TOKENS } from '../ui/tokens';
+import { TwinScene } from './TwinScene';
+import { ARTERY_Z, BATTERY_X, ESTATE_X } from './network';
 
-// ─────────────────────────────────────────────────────────────────────────
-// ⚠️ TEMPORARY DIAGNOSTIC ENCODING — NOT THE APPROVED VISUAL LANGUAGE.
-//
-// This whole-pipe recolouring by heat destination (including PURPLE for
-// Housing → estate) is approved ONLY as functional-baseline instrumentation:
-// it proves the contract is wired end-to-end. It must not survive into the
-// refined scene. See SPEC §5a.
-//
-//   • In the SOURCE, pipe blue/green encodes THERMAL STATE (green appears at
-//     high ambient and vanishes at lower temperatures, across three different
-//     directives) — never the routing directive.
-//   • Destination routing therefore requires a SEPARATE visual channel in the
-//     refined scene (flow animation, emissive pulse, direction), not a colour
-//     swap on the pipes themselves.
-//   • Purple estate routing is temporary diagnostic encoding only.
-//   • The current GLOBAL colour swap is doubly wrong: the source shows MIXED
-//     thermal states across connected segments simultaneously, so the refined
-//     scene must colour per-segment, not per-network.
-// ─────────────────────────────────────────────────────────────────────────
-const FLOW_COLOR: Record<HeatDestination, string> = {
-  battery: '#3b82f6', // heat → subterranean battery   (diagnostic)
-  farms: '#22c55e', //   heat → vertical farms         (diagnostic)
-  estate: '#a855f7', //  heat → housing estate         (diagnostic, temporary)
-  paused: '#6b7280', //  ATO off (prototype extension) (diagnostic)
-};
+const FOV = 32;
 
-function Artery({ z, color }: { z: number; color: string }) {
-  const mat = useRef<MeshStandardMaterial>(null);
-  useFrame(({ clock }) => {
-    if (mat.current) mat.current.emissiveIntensity = 0.35 + 0.35 * (0.5 + 0.5 * Math.sin(clock.elapsedTime * 2 + z));
-  });
-  return (
-    <mesh position={[0, 0.25, z]} rotation={[0, 0, Math.PI / 2]}>
-      <cylinderGeometry args={[0.28, 0.28, 6, 24]} />
-      <meshStandardMaterial ref={mat} color={color} emissive={color} emissiveIntensity={0.4} roughness={0.4} />
-    </mesh>
-  );
+/** Analytic bounds of the network (stable — no traversal, no first-frame pop). */
+const BOUNDS = new Box3(
+  new Vector3(BATTERY_X - 0.55, -0.05, ARTERY_Z[0] - 0.55),
+  new Vector3(ESTATE_X + 0.75, 1.55, ARTERY_Z[2] + 0.55),
+);
+const CENTER = BOUNDS.getCenter(new Vector3());
+/** The eight corners, used for a TIGHT fit. A bounding-sphere fit badly
+ *  over-estimates for geometry this elongated and leaves the twin small. */
+const CORNERS: Vector3[] = (() => {
+  const min = BOUNDS.min;
+  const max = BOUNDS.max;
+  const pts: Vector3[] = [];
+  for (const x of [min.x, max.x])
+    for (const y of [min.y, max.y])
+      for (const z of [min.z, max.z]) pts.push(new Vector3(x, y, z).sub(CENTER));
+  return pts;
+})();
+
+/** Aspect-aware default orientation: near-square canvases read better from a
+ *  higher, more diagonal view; wide/short ones from a lower, flatter one. */
+function orientationFor(aspect: number) {
+  if (aspect < 1.15) return { azimuth: 45, elevation: 36 };
+  if (aspect <= 1.45) return { azimuth: 35, elevation: 28 };
+  return { azimuth: 30, elevation: 21 };
 }
 
-function Farm({ x, tempC, active }: { x: number; tempC: number; active: number }) {
-  return (
-    <group position={[x, 0, -1.6]}>
-      <mesh position={[0, 0.6 + active / 200, 0]}>
-        <boxGeometry args={[0.6, 1.2 + active / 100, 0.6]} />
-        <meshStandardMaterial color={FLOW_COLOR.farms} emissive={FLOW_COLOR.farms} emissiveIntensity={0.15 + active / 300} roughness={0.5} />
-      </mesh>
-      <Html position={[0, 1.9, 0]} center distanceFactor={9}>
-        <div className="mono" style={{ background: '#111', color: '#fff', padding: '2px 6px', borderRadius: 4, fontSize: 11, whiteSpace: 'nowrap' }}>
-          {tempC.toFixed(1)}°C
-        </div>
-      </Html>
-    </group>
-  );
+const _right = new Vector3();
+const _up = new Vector3();
+const WORLD_UP = new Vector3(0, 1, 0);
+
+/**
+ * Tight fit: project every bounding-box corner onto the camera basis for the
+ * given view direction and solve for the distance at which all of them clear
+ * both frustum axes. Works identically at 0.93:1 and 1.64:1 — the framing is
+ * derived from the geometry and the live aspect, never hardcoded.
+ */
+function fitDistance(aspect: number, dir: Vector3) {
+  const vFov = MathUtils.degToRad(FOV);
+  const hFov = 2 * Math.atan(Math.tan(vFov / 2) * Math.max(0.0001, aspect));
+  const tanV = Math.tan(vFov / 2);
+  const tanH = Math.tan(hFov / 2);
+
+  _right.crossVectors(WORLD_UP, dir).normalize();
+  if (_right.lengthSq() < 1e-6) _right.set(1, 0, 0);
+  _up.crossVectors(dir, _right).normalize();
+
+  let dist = 0;
+  for (const c of CORNERS) {
+    const x = Math.abs(c.dot(_right));
+    const y = Math.abs(c.dot(_up));
+    const d = c.dot(dir); // + = toward the camera
+    dist = Math.max(dist, x / tanH + d, y / tanV + d);
+  }
+  return dist * 1.06; // ≈12–16px of visual safe padding
 }
 
-function HeatBattery({ pct }: { pct: number }) {
-  return (
-    <group position={[0, 0, 1.8]}>
-      <mesh position={[0, 0.7, 0]}>
-        <boxGeometry args={[0.7, 1.4, 0.7]} />
-        <meshStandardMaterial color="#f59e0b" emissive="#f59e0b" emissiveIntensity={0.1 + pct / 200} roughness={0.5} />
-      </mesh>
-      <Html position={[0, 2, 0]} center distanceFactor={9}>
-        <div className="mono" style={{ background: '#7a3d00', color: '#fff', padding: '2px 6px', borderRadius: 4, fontSize: 11, whiteSpace: 'nowrap' }}>
-          HEAT BATTERY {pct}%
-        </div>
-      </Html>
-    </group>
-  );
+function directionFor(azimuthDeg: number, elevationDeg: number) {
+  const az = MathUtils.degToRad(azimuthDeg);
+  const el = MathUtils.degToRad(elevationDeg);
+  return new Vector3(
+    Math.cos(el) * Math.sin(az),
+    Math.sin(el),
+    Math.cos(el) * Math.cos(az),
+  ).normalize();
 }
 
-function Rig() {
-  const g = useRef<Mesh>(null);
-  // Gentle idle rotation of the whole twin so it feels alive without input.
-  useFrame((_, dt) => {
-    if (g.current) g.current.rotation.y += dt * 0.08;
-  });
-  const flowColor = FLOW_COLOR[useTwin(selectHeatDestination)];
-  const farms = useTwin((s) => s.farms);
-  const heatBatteryChargePct = useTwin((s) => s.heatBatteryChargePct);
-  return (
-    <mesh ref={g}>
-      <Grid args={[16, 16]} cellColor="#1e2430" sectionColor="#2b3444" infiniteGrid={false} fadeDistance={22} position={[0, 0, 0]} />
-      {[-1.4, 0, 1.4].map((z) => (
-        <Artery key={z} z={z} color={flowColor} />
-      ))}
-      {farms.map((f, i) => (
-        <Farm key={f.id} x={(i - 1) * 1.6} tempC={f.tempC} active={f.heatSupplyPct} />
-      ))}
-      <HeatBattery pct={heatBatteryChargePct} />
-    </mesh>
+/** Pure framing surface, exported so the fit can be verified directly against
+ *  the shipped implementation (no duplicated maths in tests). */
+export const __framing = { FOV, BOUNDS, CENTER, CORNERS, fitDistance, orientationFor, directionFor };
+
+function CameraRig({ controls }: { controls: React.MutableRefObject<any> }) {
+  const camera = useThree((s) => s.camera) as PerspectiveCamera;
+  const { width, height } = useThree((s) => s.size);
+  const framed = useRef(false);
+
+  useLayoutEffect(() => {
+    const aspect = width / Math.max(1, height);
+
+    // First frame uses the aspect-appropriate orientation; later resizes keep
+    // whatever angle the operator has orbited to and only correct distance.
+    const dir = framed.current
+      ? camera.position.clone().sub(CENTER).normalize()
+      : (() => {
+          const { azimuth, elevation } = orientationFor(aspect);
+          return directionFor(azimuth, elevation);
+        })();
+
+    const dist = fitDistance(aspect, dir);
+    camera.position.copy(CENTER).addScaledVector(dir, dist);
+    framed.current = true;
+
+    camera.fov = FOV;
+    camera.near = 0.1;
+    camera.far = dist * 6;
+    camera.updateProjectionMatrix();
+    camera.lookAt(CENTER);
+
+    if (controls.current) {
+      controls.current.target.copy(CENTER);
+      controls.current.minDistance = dist * 0.55;
+      controls.current.maxDistance = dist * 1.8;
+      controls.current.update();
+    }
+  }, [camera, width, height, controls]);
+
+  return null;
+}
+
+/** Pauses rendering when the tab is hidden — an idle twin should cost nothing. */
+function useDocumentVisible() {
+  const [visible, setVisible] = useState(
+    typeof document === 'undefined' ? true : !document.hidden,
   );
+  useEffect(() => {
+    const onChange = () => setVisible(!document.hidden);
+    document.addEventListener('visibilitychange', onChange);
+    return () => document.removeEventListener('visibilitychange', onChange);
+  }, []);
+  return visible;
+}
+
+function usePrefersReducedMotion() {
+  const [reduced, setReduced] = useState(false);
+  useEffect(() => {
+    if (!window.matchMedia) return;
+    const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const apply = () => setReduced(mq.matches);
+    apply();
+    mq.addEventListener('change', apply);
+    return () => mq.removeEventListener('change', apply);
+  }, []);
+  return reduced;
+}
+
+/** Keeps damped orbit responsive without a permanent render loop cost. */
+function ControlsTick({ controls }: { controls: React.MutableRefObject<any> }) {
+  useFrame(() => controls.current?.update());
+  return null;
 }
 
 export function TwinCanvas() {
+  const controls = useRef<any>(null);
+  const visible = useDocumentVisible();
+  const reducedMotion = usePrefersReducedMotion();
+
+  // Integrated GPUs are the realistic target here, so the ceiling stays low.
+  const dprCap = useMemo(() => {
+    if (typeof window === 'undefined') return 1.5;
+    return window.innerWidth < 700 ? 1.25 : 1.75;
+  }, []);
+
+  const defaultAzimuth = MathUtils.degToRad(45);
+
   return (
-    <Canvas camera={{ position: [6, 5, 7], fov: 45 }} dpr={[1, 2]}>
-      <color attach="background" args={['#0a0c10']} />
-      <ambientLight intensity={0.6} />
-      <directionalLight position={[5, 8, 5]} intensity={1.1} />
-      <Rig />
-      <OrbitControls enableDamping dampingFactor={0.08} minDistance={4} maxDistance={16} />
+    <Canvas
+      camera={{ fov: FOV, position: [7, 5, 8] }}
+      dpr={[1, dprCap]}
+      frameloop={visible ? 'always' : 'never'}
+      gl={{ antialias: true, powerPreference: 'high-performance' }}
+    >
+      {/* Must equal tokens.plate, or a seam appears against the header/legend rows. */}
+      <color attach="background" args={[SCENE_TOKENS.plate]} />
+
+      <ambientLight intensity={0.62} />
+      <directionalLight position={[6, 9, 5]} intensity={1.05} />
+      <directionalLight position={[-7, 4, -5]} intensity={0.28} />
+
+      <CameraRig controls={controls} />
+      <TwinScene reducedMotion={reducedMotion} />
+
+      <OrbitControls
+        ref={controls}
+        makeDefault
+        enablePan={false}
+        enableDamping
+        dampingFactor={0.08}
+        autoRotate={false}
+        minPolarAngle={MathUtils.degToRad(15)}
+        maxPolarAngle={MathUtils.degToRad(68)}
+        minAzimuthAngle={defaultAzimuth - MathUtils.degToRad(80)}
+        maxAzimuthAngle={defaultAzimuth + MathUtils.degToRad(80)}
+      />
+      <ControlsTick controls={controls} />
     </Canvas>
   );
 }
