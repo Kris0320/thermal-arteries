@@ -72,8 +72,8 @@ export function HoverTip({ narrow }: { narrow: boolean }) {
     // Right of the pointer and below it; on the other side where there is no room.
     let x = by ? by.right + 8 : pointer.x + GAP, y = by ? by.top - 10 : pointer.y + GAP;
     if (x + w > vw - EDGE) x = by ? vw - EDGE - w : pointer.x - GAP - w;
-    if (by && /^q\d$/.test(tip!.id)) x = by.left + (by.width - w) / 2; // centred under its stretch of the bar
-    if (by && x < by.right) y = by.bottom + 8; // no room beside it: underneath
+    if (by && /^q\d$/.test(tip!.id)) { x = by.left + (by.width - w) / 2; y = by.top - 8 - h; } // centred over its stretch of the bar
+    else if (by && x < by.right) y = by.bottom + 8; // no room beside it: underneath
     if (y + h > vh - EDGE) y = by ? vh - EDGE - h : pointer.y - GAP - h;
     el.style.transform = `translate(${Math.round(Math.max(EDGE, x))}px, ${Math.round(Math.max(EDGE, y))}px)`;
   };

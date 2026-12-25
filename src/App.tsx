@@ -2,7 +2,7 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react
 import { useCopy, useLang } from './i18n';
 import { HoverTip } from './scene/HoverTip';
 import { SceneBoundary } from './ui/SceneBoundary';
-import { AssetDock, Directives, EstateFeed, Metrics, MobileSheet, MobileTop, OperationalHistory, TopBar, ViewControls } from './panels';
+import { AssetDock, Directives, EstateFeed, Metrics, MobileSheet, MobileTop, OperationalHistory, Timeline, TopBar, ViewControls } from './panels';
 import type { Insets } from './scene/TwinCanvas';
 import { useNarrow } from './ui/useSheet';
 
@@ -20,7 +20,7 @@ function useInsets(narrow: boolean, sheet: number): Insets {
     return () => window.removeEventListener('resize', on);
   }, []);
   return useMemo(
-    () => (narrow ? { x: 0, top: PHONE_TOP, bottom: sheet + PHONE_TOOLS } : { x: wide ? 322 : 262, top: 84, bottom: 66 }),
+    () => (narrow ? { x: 0, top: PHONE_TOP, bottom: sheet + PHONE_TOOLS } : { x: wide ? 322 : 262, top: 60, bottom: 110 }),
     [narrow, wide, sheet],
   );
 }
@@ -64,6 +64,7 @@ export default function App() {
             <EstateFeed />
           </div>
           <AssetDock expanded={expanded} onExpand={onExpand} />
+          <Timeline />
           <ViewControls />
           <a className="credit" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">
             © OpenStreetMap contributors

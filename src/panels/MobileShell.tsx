@@ -13,7 +13,8 @@ import { Directives } from './Directives';
 import { EstateFeed } from './EstateFeed';
 import { Metrics } from './Metrics';
 import { OperationalHistory } from './OperationalHistory';
-import { About, Timeline } from './TopBar';
+import { Timeline } from './Timeline';
+import { About } from './TopBar';
 
 const TABS = ['goals', 'status', 'history'] as const;
 type Tab = (typeof TABS)[number];
