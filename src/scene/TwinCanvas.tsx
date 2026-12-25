@@ -7,15 +7,15 @@
 //   • pan disabled (in a ~650px canvas, panning loses the model);
 //   • orbit limited, damped, and NEVER auto-rotating.
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
-import { OrbitControls } from '@react-three/drei';
+import { OrbitControls, PerformanceMonitor } from '@react-three/drei';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Box3, MathUtils, Vector3, type PerspectiveCamera } from 'three';
 import { SCENE_TOKENS } from '../ui/tokens';
 import { Bloom } from './Bloom';
 import { TwinScene } from './TwinScene';
-import { ARTERY_Z, BATTERY_X, ESTATE_X } from './network';
+import { ARTERY_Z, BATTERY_X, ESTATE_X, STREET_Y } from './network';
 
-const FOV = 26;
+const FOV = 36;
 
 /** Pixels of the canvas covered by floating panels, per side. */
 export interface Insets { x: number; top: number; bottom: number }
@@ -23,8 +23,8 @@ const NO_INSETS: Insets = { x: 0, top: 0, bottom: 0 };
 
 /** Analytic bounds of the network (stable — no traversal, no first-frame pop). */
 const BOUNDS = new Box3(
-  new Vector3(BATTERY_X - 0.6, 0, ARTERY_Z[0] - 0.8),
-  new Vector3(ESTATE_X + 0.7, 1.9, ARTERY_Z[2] + 0.4),
+  new Vector3(BATTERY_X - 0.6, -0.7, ARTERY_Z[0] - 0.8),
+  new Vector3(ESTATE_X + 1.6, STREET_Y + 2.1, ARTERY_Z[2] + 0.4),
 );
 const CENTER = BOUNDS.getCenter(new Vector3());
 /** The eight corners, used for a TIGHT fit. A bounding-sphere fit badly
@@ -39,9 +39,10 @@ const CORNERS: Vector3[] = (() => {
   return pts;
 })();
 
-/** Seen from the south-west and steep enough to look down into the pit. */
+/** From the south-west, at about rooftop height: the ground is read as a
+ *  section, and the real skyline stands on the horizon. */
 function orientationFor(_aspect: number) {
-  return { azimuth: -33, elevation: 37 };
+  return { azimuth: -33, elevation: 11 };
 }
 
 const _right = new Vector3();
@@ -120,12 +121,12 @@ function CameraRig({
           return directionFor(azimuth, elevation);
         })();
 
-    const dist = fitDistance(aspect, dir) * (height / freeH) * 0.86;
+    const dist = fitDistance(aspect, dir) * (height / freeH) * 0.9;
     camera.position.copy(CENTER).addScaledVector(dir, dist);
     framed.current = true;
     camera.fov = FOV;
-    camera.near = 0.1;
-    camera.far = dist * 6;
+    camera.near = 1;
+    camera.far = 900;
     camera.setViewOffset(width, height, 0, (insets.bottom - insets.top) / 2 - freeH * 0.045, width, height);
     camera.lookAt(CENTER);
 
@@ -210,6 +211,8 @@ export function TwinCanvas({
   // On desktop the canvas is the whole window, so cap the buffer itself.
   const [bloom] = useState(() => window.innerWidth >= 1024);
   const [dprCap, setDprCap] = useState(dprForWindow);
+  // Busy or slower machine: trade resolution for smoothness, and take it back later.
+  const [quality, setQuality] = useState(1);
   useEffect(() => {
     const on = () => setDprCap(dprForWindow());
     window.addEventListener('resize', on);
@@ -222,7 +225,7 @@ export function TwinCanvas({
     <Canvas
       flat
       camera={{ fov: FOV, position: [-8, 8, 12] }}
-      dpr={interactive ? [1, dprCap] : 1}
+      dpr={interactive ? [1, 1 + (dprCap - 1) * quality] : 1}
       frameloop={visible ? 'always' : 'never'}
       // `default` (not `high-performance`): on dual-GPU Macs the latter forces
       // the discrete card. With no post-processing
@@ -247,15 +250,25 @@ export function TwinCanvas({
             enableDamping
             dampingFactor={0.08}
             autoRotate={false}
-            minPolarAngle={MathUtils.degToRad(28)}
-            maxPolarAngle={MathUtils.degToRad(62)}
-            minAzimuthAngle={defaultAzimuth - MathUtils.degToRad(42)}
-            maxAzimuthAngle={defaultAzimuth + MathUtils.degToRad(42)}
+            minPolarAngle={MathUtils.degToRad(58)}
+            maxPolarAngle={MathUtils.degToRad(86)}
+            minAzimuthAngle={defaultAzimuth - MathUtils.degToRad(28)}
+            maxAzimuthAngle={defaultAzimuth + MathUtils.degToRad(28)}
           />
           <ControlsTick controls={controls} />
         </>
       )}
       <CameraRig controls={controls} interactive={interactive} insets={insets} />
+      {interactive && (
+        <PerformanceMonitor
+          factor={1}
+          step={0.34}
+          flipflops={4}
+          bounds={() => [36, 54]}
+          onChange={({ factor }) => setQuality(factor)}
+          onFallback={() => setQuality(0)}
+        />
+      )}
       {bloom && <Bloom />}
       <FirstFrame onReady={onReady} />
     </Canvas>

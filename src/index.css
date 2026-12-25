@@ -166,6 +166,10 @@ svg { flex: none; }
 .asset[data-on] small { font-weight: 600; color: var(--accent); }
 .asset[aria-pressed="true"] { background: var(--accent-soft); box-shadow: inset 0 0 0 2px var(--accent); }
 
+a { color: var(--ink); }
+.credit { font-size: 12px; color: var(--ink-2); text-decoration: none; }
+.credit:hover { text-decoration: underline; }
+
 /* ── Desktop: floating ────────────────────────────────────────────────────── */
 @media (min-width: 1024px) {
   body { overflow: hidden; }
@@ -182,6 +186,7 @@ svg { flex: none; }
   .side--left { left: var(--pad); }
   /* Padding, cancelled by the offsets, keeps scroll clipping off the shadows. */
   .side--right { right: 0; width: calc(var(--side) + var(--pad) * 2); padding: 0 var(--pad) 40px; bottom: 0; overflow-y: auto; scrollbar-width: none; }
+  .credit { position: absolute; z-index: 30; right: var(--pad); bottom: 10px; padding: 3px 7px; background: var(--panel); }
   .history { min-height: 0; display: flex; flex-direction: column; }
   .hist { min-height: 0; overflow-y: auto; scrollbar-width: thin; }
   .dock { position: absolute; z-index: 30; bottom: var(--pad); left: calc(var(--side) + 32px); right: calc(var(--side) + 32px); max-width: 860px; margin-inline: auto; }
@@ -214,5 +219,6 @@ svg { flex: none; }
   .side { order: 3; display: grid; gap: 12px; }
   .side--right { order: 2; }
   .dock { order: 2; }
+  .credit { order: 4; }
   .dock__row { grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); }
 }

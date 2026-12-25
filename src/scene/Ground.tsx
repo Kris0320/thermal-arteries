@@ -1,265 +1,392 @@
-// ── The city at night, with a pit cut into it that exposes the network ────
-// Context only: never interactive, carries no data. The massing is generated;
-// the river is a loose sketch of the Thames, not survey data.
-import { useLayoutEffect, useMemo, useRef } from 'react';
+// ── London above, London Clay below ───────────────────────────────────────
+// A cutaway: the street and everything on it, then the ground sliced open so
+// the tunnels show. Everything is to one scale (see UNIT_M in network.ts).
+// Context only: never interactive, carries no data.
+// Buildings and roads: (c) OpenStreetMap contributors, ODbL. Built into
+// assets/city.bin by scripts/build-city.py.
+import { useLoader } from '@react-three/fiber';
+import { useMemo } from 'react';
 import {
-  BufferGeometry, CatmullRomCurve3, Color, DoubleSide, Float32BufferAttribute,
-  InstancedBufferAttribute, Object3D, ShaderMaterial, Vector3, type InstancedMesh,
+  BackSide, BufferGeometry, CanvasTexture, DoubleSide, FileLoader, Float32BufferAttribute,
+  ShaderMaterial, ShapeUtils, SRGBColorSpace, Vector2, Vector3, Vector4,
+  type Material, type WebGLRenderer,
 } from 'three';
-import { ESTATE_X, PIT, STREET_Y } from './network';
+import { ARTERY_X1, ARTERY_Z, CROSS_X, PIT, STREET_Y, UNIT_M, rowY } from './network';
 
-const RADIUS = 31;
-const FADE = /* glsl */ `
-  float cityFade(vec2 p) { return smoothstep(${RADIUS.toFixed(1)}, 7.0, length(p - vec2(0.0, -3.0))); }
+const CITY_URL = new URL('../assets/city.bin', import.meta.url).href;
+const NO_GLOW = { noGlow: true };
+const noRaycast = () => null;
+
+/** Distance haze, shared by everything on the surface. */
+const HAZE = /* glsl */ `
+  const vec3 HORIZON = vec3(0.010, 0.034, 0.078);
+  vec3 haze(vec3 col, float d) { return mix(col, HORIZON, 1.0 - exp(-max(0.0, d - 24.0) / 260.0)); }
 `;
 
-const hash = (a: number, b: number) => {
-  const s = Math.sin(a * 127.1 + b * 311.7) * 43758.5453;
-  return s - Math.floor(s);
-};
-
-type P = [number, number];
-const curve = (pts: P[]) => new CatmullRomCurve3(pts.map(([x, z]) => new Vector3(x, 0, z)));
-
-const RIVER = curve([[-32, -7], [-21, -10], [-14, -7], [-9, -6.4], [-5.4, -9], [-0.6, -9.4], [2.2, -6.6], [6.5, -5], [10.5, -7.8], [13, -12], [17, -11.5], [17.5, -5], [22, -1.5], [33, -4]]);
-const RIVER_HALF = 0.62;
-
-/** The arteries carry on under the streets beyond the pit. */
-export const STREET_ROUTES: { edge: string; pts: P[] }[] = [
-  { edge: 'artery-0-0', pts: [[PIT.x0, -1.9], [-8, -1.9], [-9.5, -3.4], [-14, -3.4], [-17, -6], [-24, -6]] },
-  { edge: 'artery-2-0', pts: [[PIT.x0, 1.9], [-8.5, 1.9], [-11, 4.2], [-18, 4.2]] },
-  { edge: 'artery-0-2', pts: [[PIT.x1, -1.9], [5.6, -1.9], [7.6, -3.9], [7.6, -10], [10, -14], [10, -24]] },
-  { edge: 'artery-2-2', pts: [[PIT.x1, 1.9], [8, 1.9], [10, 0], [15, 0], [18, 3], [26, 3]] },
-];
-const ROADS: P[][] = [
-  [[-30, -15], [-12, -13], [-3, -17], [8, -19], [26, -17]],
-  [[-3.4, PIT.z0], [-3.4, -8], [-7, -16], [-8, -30]],
-  [[2, PIT.z0], [2.4, -6], [4.5, -11], [4, -28]],
-  [[-28, 0.2], [-13, 0.2], [PIT.x0 - 0.5, -3.4], [-2, -4.6], [12, -4.6], [30, -9]],
-];
-
-function buildCity() {
-  // Districts, each with its own street angle, so it reads as London rather
-  // than a grid. A plot belongs to its nearest district centre.
-  const districts = Array.from({ length: 46 }, (_, i) => ({
-    x: (hash(i, 1) - 0.5) * 62, z: -30 + hash(i, 2) * 46, a: hash(i, 3) * 1.5, d: 0.3 + hash(i, 4) * 0.16,
-  }));
-  const keepOut: { p: P; r: number }[] = [];
-  RIVER.getSpacedPoints(260).forEach((v) => keepOut.push({ p: [v.x, v.z], r: RIVER_HALF + 0.3 }));
-  const line = (pts: P[], r: number) => {
-    for (let i = 1; i < pts.length; i++) {
-      const [ax, az] = pts[i - 1], [bx, bz] = pts[i];
-      const n = Math.ceil(Math.hypot(bx - ax, bz - az) / 0.3);
-      for (let k = 0; k <= n; k++) keepOut.push({ p: [ax + ((bx - ax) * k) / n, az + ((bz - az) * k) / n], r });
-    }
-  };
-  STREET_ROUTES.forEach((s) => line(s.pts, 0.34));
-  ROADS.forEach((r) => line(r, 0.26));
-  const bins = new Map<string, typeof keepOut>();
-  keepOut.forEach((k) => {
-    const key = `${Math.floor(k.p[0] / 2)},${Math.floor(k.p[1] / 2)}`;
-    (bins.get(key) ?? bins.set(key, []).get(key)!).push(k);
-  });
-  const blocked = (x: number, z: number) => {
-    if (x > PIT.x0 - 0.35 && x < PIT.x1 + 0.35 && z > PIT.z0 - 0.35 && z < PIT.z1 + 0.35) return true;
-    if (x > PIT.x1 && x < ESTATE_X + 1.1 && Math.abs(z) < 1.4) return true;
-    const bx = Math.floor(x / 2), bz = Math.floor(z / 2);
-    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++)
-      for (const k of bins.get(`${bx + i},${bz + j}`) ?? []) if (Math.hypot(k.p[0] - x, k.p[1] - z) < k.r) return true;
-    return false;
-  };
-
-  const out: { x: number; z: number; w: number; d: number; h: number; a: number; s: number }[] = [];
-  districts.forEach((c, di) => {
-    const cos = Math.cos(c.a), sin = Math.sin(c.a);
-    for (let i = -30; i <= 30; i++) for (let j = -34; j <= 34; j++) {
-      if (i % 7 === 0 || j % 9 === 0) continue; // streets
-      const u = i * c.d, v = j * c.d * 0.82;
-      const x = c.x + u * cos - v * sin, z = c.z + u * sin + v * cos;
-      if (z > 11 || Math.hypot(x, z + 3) > RADIUS) continue;
-      const near = Math.hypot(c.x - x, c.z - z);
-      if (districts.some((o) => Math.hypot(o.x - x, o.z - z) < near - 1e-6)) continue;
-      if (blocked(x, z)) continue;
-      const r = hash(i + di * 41, j);
-      if (r < 0.06) continue;
-      // Two clusters of towers, as on London's skyline; low everywhere else.
-      const tower = Math.max(0, 1 - Math.hypot(x - 6, z + 13) / 5) + Math.max(0, 1 - Math.hypot(x + 9.5, z + 15) / 4);
-      let h = 0.07 + r * r * 0.42 + (hash(j, i + di) > 0.965 ? 0.55 : 0) + (tower > 0 && hash(j, i) > 0.45 ? tower * (0.5 + hash(i, di) * 1.5) : 0);
-      if (z > PIT.z1 - 1) h = Math.min(h, 0.24); // keep the view into the pit clear
-      out.push({ x, z, w: c.d * (0.5 + hash(j, i + di) * 0.44), d: c.d * 0.82 * (0.5 + hash(i, di + j * 3) * 0.46), h, a: -c.a, s: hash(j + di, i * 3) });
-    }
-  });
-  // Nearest first (from the default camera), so hidden walls are rejected early.
-  return out.sort((a, b) => (b.z * 0.84 - b.x * 0.54) - (a.z * 0.84 - a.x * 0.54));
+function decode(buffer: ArrayBuffer) {
+  const d = new Int16Array(buffer);
+  const [nb, nr, gb, gr] = d;
+  const at = { i: 4 };
+  const buildings = readBuildings(d, at, nb), roads = readRoads(d, at, nr);
+  return { buildings, roads, glass: readBuildings(d, at, gb), glassRoads: readRoads(d, at, gr) };
 }
 
-const cityMaterial = () => new ShaderMaterial({
+const k = 0.25 / UNIT_M;
+function readBuildings(d: Int16Array, at: { i: number }, nb: number) {
+  let i = at.i;
+  const pos: number[] = [], nor: number[] = [], wall: number[] = [], info: number[] = [];
+  const v = (x: number, y: number, z: number, n: number[], along: number, len: number, top: number, seed: number) => {
+    pos.push(x, STREET_Y + y / UNIT_M, z);
+    nor.push(n[0], n[1], n[2]);
+    wall.push(along, y);
+    info.push(len, top, seed);
+  };
+  for (let b = 0; b < nb; b++) {
+    const n = d[i], base = d[i + 1] / 10, kind = d[i + 2], apex = d[i + 3] / 10;
+    i += 4;
+    const xs: number[] = [], zs: number[] = [], ts: number[] = [];
+    for (let p = 0; p < n; p++, i += 3) { xs.push(d[i] * k); zs.push(d[i + 1] * k); ts.push(d[i + 2] / 10); }
+    const seed = Math.abs(Math.sin(xs[0] * 12.9 + zs[0] * 78.2) * 43758.5) % 1;
+    for (let p = 0; p < n; p++) {
+      const q = (p + 1) % n;
+      const dx = xs[q] - xs[p], dz = zs[q] - zs[p], l = Math.hypot(dx, dz) || 1, len = l * UNIT_M;
+      const nn = [dz / l, 0, -dx / l];
+      const a = () => v(xs[p], base, zs[p], nn, 0, len, ts[p], seed), A = () => v(xs[p], ts[p], zs[p], nn, 0, len, ts[p], seed);
+      const c = () => v(xs[q], base, zs[q], nn, len, len, ts[q], seed), C = () => v(xs[q], ts[q], zs[q], nn, len, len, ts[q], seed);
+      a(); C(); c(); a(); A(); C();
+    }
+    const cx = xs.reduce((s, x) => s + x, 0) / n, cz = zs.reduce((s, z) => s + z, 0) / n;
+    if (kind) {
+      const steps = kind === 2 ? 5 : 1;
+      const ringAt = (s: number) => kind === 2
+        ? [Math.cos((s / steps) * Math.PI / 2), Math.sin((s / steps) * Math.PI / 2)] : [1 - s, s];
+      for (let s = 0; s < steps; s++) {
+        const [r0, h0] = ringAt(s), [r1, h1] = ringAt(s + 1);
+        for (let p = 0; p < n; p++) {
+          const q = (p + 1) % n, l = Math.hypot(xs[q] - xs[p], zs[q] - zs[p]) || 1;
+          const nn = [(zs[q] - zs[p]) / l, 0.3, -(xs[q] - xs[p]) / l];
+          const P = (o: number, r: number, h: number) =>
+            v(cx + (xs[o] - cx) * r, ts[o] + (apex - ts[o]) * h, cz + (zs[o] - cz) * r, nn, o === p ? 0 : l * UNIT_M, l * UNIT_M, apex, seed);
+          P(p, r0, h0); P(q, r1, h1); P(q, r0, h0); P(p, r0, h0); P(p, r1, h1); P(q, r1, h1);
+        }
+      }
+    } else {
+      const contour = xs.map((x, p) => new Vector2(x, zs[p]));
+      for (const f of ShapeUtils.triangulateShape(contour, [])) for (const p of f) v(xs[p], ts[p], zs[p], [0, 1, 0], 0, 1, ts[p], seed);
+    }
+  }
+  at.i = i;
+  const buildings = new BufferGeometry();
+  buildings.setAttribute('position', new Float32BufferAttribute(pos, 3));
+  buildings.setAttribute('normal', new Float32BufferAttribute(nor, 3));
+  buildings.setAttribute('aWall', new Float32BufferAttribute(wall, 2));
+  buildings.setAttribute('aInfo', new Float32BufferAttribute(info, 3));
+
+  return buildings;
+}
+
+function readRoads(d: Int16Array, at: { i: number }, nr: number) {
+  let i = at.i;
+  const rp: number[] = [], ra: number[] = [];
+  for (let r = 0; r < nr; r++) {
+    const n = d[i], half = d[i + 1] * k;
+    i += 2;
+    const P = Array.from({ length: n }, () => { const p = [d[i] * k, d[i + 1] * k]; i += 2; return p; });
+    for (let p = 1; p < n; p++) {
+      const [ax, az] = P[p - 1], [bx, bz] = P[p], l = Math.hypot(bx - ax, bz - az) || 1;
+      const ox = ((bz - az) / l) * half, oz = (-(bx - ax) / l) * half, y = STREET_Y + 0.012;
+      const w = half * UNIT_M;
+      rp.push(ax + ox, y, az + oz, bx + ox, y, bz + oz, bx - ox, y, bz - oz, ax + ox, y, az + oz, bx - ox, y, bz - oz, ax - ox, y, az - oz);
+      ra.push(-1, w, -1, w, 1, w, -1, w, 1, w, 1, w);
+    }
+  }
+  at.i = i;
+  const roads = new BufferGeometry();
+  roads.setAttribute('position', new Float32BufferAttribute(rp, 3));
+  roads.setAttribute('aRoad', new Float32BufferAttribute(ra, 2));
+  return roads;
+}
+
+const buildingMaterial = () => new ShaderMaterial({
+  side: DoubleSide,
   vertexShader: /* glsl */ `
-    attribute float aSeed;
-    varying vec3 vN; varying vec3 vW; varying vec3 vL; varying vec3 vS; varying float vSeed;
+    attribute vec2 aWall; attribute vec3 aInfo;
+    varying vec2 vWall; varying vec3 vInfo; varying vec3 vN; varying float vD;
     void main() {
-      vS = vec3(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz), length(instanceMatrix[2].xyz));
-      vL = position; vSeed = aSeed; vN = normal;
-      vec4 w = modelMatrix * instanceMatrix * vec4(position, 1.0);
-      vW = w.xyz;
-      gl_Position = projectionMatrix * viewMatrix * w;
+      vWall = aWall; vInfo = aInfo; vN = normal;
+      vec4 mv = modelViewMatrix * vec4(position, 1.0);
+      vD = -mv.z;
+      gl_Position = projectionMatrix * mv;
     }`,
   fragmentShader: /* glsl */ `
-    varying vec3 vN; varying vec3 vW; varying vec3 vL; varying vec3 vS; varying float vSeed;
-    ${FADE}
+    varying vec2 vWall; varying vec3 vInfo; varying vec3 vN; varying float vD;
+    ${HAZE}
     float h1(vec3 p) { return fract(sin(dot(p, vec3(12.99, 78.23, 37.72))) * 43758.55); }
     void main() {
-      vec3 blue = mix(vec3(0.035, 0.15, 0.42), vec3(0.07, 0.30, 0.72), vSeed);
-      float up = vL.y + 0.5;
+      float seed = vInfo.z;
+      vec3 blue = mix(vec3(0.030, 0.105, 0.27), vec3(0.055, 0.19, 0.44), seed);
+      float far = smoothstep(60.0, 220.0, vD);
       vec3 col;
-      if (vN.y > 0.5) {
-        vec2 e = (0.5 - abs(vL.xz)) * vS.xz;
-        float edge = 1.0 - smoothstep(0.0, 0.02 + fwidth(e.x), min(e.x, e.y));
-        float lit = 0.10 + 0.6 * vSeed * vSeed * vSeed + step(0.985, vSeed) * 1.1;
-        col = blue * (lit + edge * 0.4);
+      if (vN.y > 0.9) {
+        col = blue * (0.20 + 0.35 * seed);
       } else {
-        float across = abs(vN.x) > 0.5 ? vL.z * vS.z : vL.x * vS.x;
-        float y = up * vS.y;
-        float side = abs(vN.x) > 0.5 ? 0.62 : 1.0;
-        col = blue * side * (0.03 + 0.5 * up * up);
-        vec2 cell = vec2(across / 0.04, y / 0.05);
+        float lit = 0.55 + 0.45 * abs(vN.x);
+        float up = clamp(vWall.y / max(vInfo.y, 1.0), 0.0, 1.0);
+        col = blue * lit * (0.10 + 0.42 * up * up);
+        // Real proportions: 3.2 m storeys, windows about every 2.4 m.
+        vec2 cell = vec2(vWall.x / 2.4, vWall.y / 3.2);
         vec2 f = fract(cell);
-        float aa = clamp(1.0 - fwidth(cell.y) * 1.3, 0.0, 1.0);
-        float win = step(0.25, f.x) * step(0.35, f.y) * step(0.72, h1(vec3(floor(cell), floor(vSeed * 97.0) + vN.x)));
-        col += vec3(0.22, 0.42, 0.62) * win * aa * side;
+        vec2 w = fwidth(cell);
+        float sharp = clamp(1.3 - max(w.x, w.y) * 1.6, 0.0, 1.0);
+        float on = step(0.60, h1(vec3(floor(cell), floor(seed * 97.0))));
+        float win = step(0.28, f.x) * step(f.x, 0.72) * step(0.30, f.y) * step(f.y, 0.80);
+        vec3 lamp = mix(vec3(0.30, 0.52, 0.78), vec3(0.85, 0.72, 0.50), step(0.72, h1(vec3(floor(cell).yx, seed))));
+        col += lamp * mix(0.055 + 0.05 * far, win * (0.05 + on * 0.60), sharp);
+        // Corners and parapet: thin light lines, no wider than a pixel or two.
+        float e = min(vWall.x, vInfo.x - vWall.x), ew = fwidth(vWall.x) * 1.2 + 0.05;
+        float t = vInfo.y - vWall.y, tw = fwidth(vWall.y) * 1.2 + 0.05;
+        float line = max((1.0 - smoothstep(0.0, ew, e)) * 0.45 * (1.0 - 0.6 * far), 1.0 - smoothstep(0.0, tw, t));
+        col += vec3(0.10, 0.30, 0.62) * line * 0.75;
+        // The skyline has to survive two miles of haze.
+        col *= 1.0 + far * 1.3;
       }
-      gl_FragColor = vec4(mix(vec3(0.0015, 0.004, 0.009), col, cityFade(vW.xz)), 1.0);
+      gl_FragColor = vec4(haze(col, vD), 1.0);
       #include <colorspace_fragment>
     }`,
 });
 
-/** Flat strip following a path. `v` runs −1…1 across it. */
-function ribbon(points: Vector3[], half: number, y: number) {
-  const pos: number[] = [], across: number[] = [], along: number[] = [], idx: number[] = [];
-  let len = 0;
-  points.forEach((p, i) => {
-    const a = points[Math.max(0, i - 1)], b = points[Math.min(points.length - 1, i + 1)];
-    const n = new Vector3(b.z - a.z, 0, a.x - b.x).normalize().multiplyScalar(half);
-    if (i) len += p.distanceTo(points[i - 1]);
-    pos.push(p.x + n.x, y, p.z + n.z, p.x - n.x, y, p.z - n.z);
-    across.push(-1, 1); along.push(len, len);
-    if (i) { const k = i * 2; idx.push(k - 2, k - 1, k, k - 1, k + 1, k); }
-  });
-  const g = new BufferGeometry();
-  g.setAttribute('position', new Float32BufferAttribute(pos, 3));
-  g.setAttribute('aAcross', new Float32BufferAttribute(across, 1));
-  g.setAttribute('aAlong', new Float32BufferAttribute(along, 1));
-  g.setIndex(idx);
-  return g;
-}
-const polyline = (pts: P[]) => pts.flatMap(([x, z], i) => {
-  if (!i) return [new Vector3(x, 0, z)];
-  const [ax, az] = pts[i - 1];
-  return Array.from({ length: 12 }, (_, k) => new Vector3(ax + ((x - ax) * (k + 1)) / 12, 0, az + ((z - az) * (k + 1)) / 12));
+const roadMaterial = () => new ShaderMaterial({
+  side: DoubleSide,
+  vertexShader: `attribute vec2 aRoad; varying vec2 vR; varying float vD;
+    void main() { vR = aRoad; vec4 mv = modelViewMatrix * vec4(position, 1.0); vD = -mv.z; gl_Position = projectionMatrix * mv; }`,
+  fragmentShader: `varying vec2 vR; varying float vD; ${HAZE}
+    void main() {
+      float edge = smoothstep(0.80, 0.90, abs(vR.x)) * (1.0 - smoothstep(0.94, 1.0, abs(vR.x)));
+      vec3 col = vec3(0.012, 0.034, 0.068) + vec3(0.05, 0.17, 0.34) * edge * smoothstep(3.0, 6.0, vR.y) + vec3(0.03, 0.09, 0.16) * exp(-vR.x * vR.x * 5.0);
+      gl_FragColor = vec4(haze(col, vD), 1.0);
+      #include <colorspace_fragment>
+    }`,
 });
 
-function Strip({ points, half, y, color, power, core }: { points: Vector3[]; half: number; y: number; color: string; power: number; core: number }) {
-  const geometry = useMemo(() => ribbon(points, half, y), [points, half, y]);
-  const material = useMemo(() => new ShaderMaterial({
-    side: DoubleSide,
-    transparent: true,
-    depthWrite: false,
-    uniforms: { uColor: { value: new Color() }, uPower: { value: power }, uCore: { value: core } },
-    vertexShader: `attribute float aAcross; attribute float aAlong; varying float vA; varying float vL; varying vec3 vW;
-      void main() { vA = aAcross; vL = aAlong; vW = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
-    fragmentShader: `uniform vec3 uColor; uniform float uPower; uniform float uCore; varying float vA; varying float vL; varying vec3 vW;
-      ${FADE}
-      void main() {
-        float a = abs(vA);
-        // core 1: bright centre line (routes). core 0: bright banks (river).
-        float line = mix(0.16 + 0.95 * smoothstep(0.72, 0.97, a) + 0.10 * sin(vL * 5.0 + vA * 3.0), exp(-a * a * 9.0), uCore);
-        gl_FragColor = vec4(uColor * line * uPower, line * cityFade(vW.xz));
-        #include <colorspace_fragment>
-      }`,
-  }), [power, core]);
-  material.uniforms.uColor.value.set(color);
-  return <mesh geometry={geometry} material={material} />;
+/** The city over the open cutting: glass shells with lit edges, the way games
+ *  and station twins keep context around something buried. It thins out towards
+ *  the middle of the view, where the network is, and close to the camera. */
+const LENS = /* glsl */ `
+  uniform vec2 uRes; uniform vec4 uLens;
+  float lens() { vec2 p = (gl_FragCoord.xy / uRes - uLens.xy) / uLens.zw; return mix(0.30, 1.0, smoothstep(0.45, 1.10, length(p))); }
+`;
+const lensUniforms = () => ({ uRes: { value: new Vector2(1, 1) }, uLens: { value: new Vector4(0.5, 0.42, 0.30, 0.34) } });
+const setRes = (gl: WebGLRenderer, _s: unknown, _c: unknown, _g: unknown, material: Material) => {
+  gl.getDrawingBufferSize((material as ShaderMaterial).uniforms.uRes.value);
+};
+const glassMaterial = () => new ShaderMaterial({
+  side: DoubleSide, transparent: true, depthWrite: false,
+  uniforms: lensUniforms(),
+  vertexShader: buildingMaterial().vertexShader,
+  fragmentShader: /* glsl */ `
+    varying vec2 vWall; varying vec3 vInfo; varying vec3 vN; varying float vD; ${LENS}
+    void main() {
+      float a = 0.035;
+      if (vN.y < 0.9) {
+        float e = min(vWall.x, vInfo.x - vWall.x), t = min(vInfo.y - vWall.y, vWall.y);
+        float line = max(1.0 - smoothstep(0.0, fwidth(vWall.x) * 1.3, e), 1.0 - smoothstep(0.0, fwidth(vWall.y) * 1.3, t));
+        float f = abs(fract(vWall.y / 3.2 - 0.5) - 0.5) * 3.2;
+        float storey = (1.0 - smoothstep(0.0, fwidth(vWall.y) * 1.2, f)) * clamp(1.2 - fwidth(vWall.y), 0.0, 1.0);
+        a = 0.07 + line * 0.80 + storey * 0.18;
+      }
+      gl_FragColor = vec4(vec3(0.20, 0.50, 0.90), min(a * lens(), 0.85) * smoothstep(4.0, 11.0, vD));
+      #include <colorspace_fragment>
+    }`,
+});
+const glassRoadMaterial = () => new ShaderMaterial({
+  side: DoubleSide, transparent: true, depthWrite: false,
+  uniforms: lensUniforms(),
+  vertexShader: roadMaterial().vertexShader,
+  fragmentShader: `varying vec2 vR; varying float vD; ${LENS}
+    void main() {
+      float x = abs(vR.x), w = fwidth(vR.x) * 1.3;
+      float a = 0.05 + 0.5 * (1.0 - smoothstep(0.0, w, 1.0 - x));
+      gl_FragColor = vec4(vec3(0.20, 0.50, 0.90), min(a * lens(), 0.85) * smoothstep(4.0, 11.0, vD));
+      #include <colorspace_fragment>
+    }`,
+});
+
+const streetMaterial = () => new ShaderMaterial({
+  vertexShader: 'varying float vD; void main() { vec4 mv = modelViewMatrix * vec4(position, 1.0); vD = -mv.z; gl_Position = projectionMatrix * mv; }',
+  fragmentShader: `varying float vD; ${HAZE} void main() { gl_FragColor = vec4(haze(vec3(0.0055, 0.014, 0.028), vD), 1.0);
+    #include <colorspace_fragment>
+    }`,
+});
+
+const skyMaterial = () => new ShaderMaterial({
+  side: BackSide,
+  depthWrite: false,
+  vertexShader: 'varying vec3 vP; void main() { vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+  fragmentShader: `varying vec3 vP; ${HAZE}
+    void main() { float h = normalize(vP).y; gl_FragColor = vec4(mix(HORIZON, vec3(0.0013, 0.003, 0.0065), h < 0.0 ? smoothstep(0.0, 0.03, -h) : smoothstep(0.0, 0.22, h)), 1.0);
+    #include <colorspace_fragment>
+    }`,
+});
+
+/** The cut face. Depths follow the usual central London order: made ground,
+ *  river gravel, then London Clay, which is what the tube is bored through. */
+export const STRATA = [
+  { name: 'Made ground', from: 0, to: 4 },
+  { name: 'River gravel', from: 4, to: 9 },
+  { name: 'London Clay', from: 9, to: 40 },
+];
+/** The cut stops on a level floor just under the deepest tunnel. */
+const FLOOR_M = 32;
+const FLOOR_Y = STREET_Y - FLOOR_M / UNIT_M;
+
+/** Dug clay with a 10 m survey grid, so depth and distance read off one scale.
+ *  The tunnels light it from above; that light is one neutral blue, because
+ *  pipe hue means temperature and the floor has none. */
+const floorMaterial = () => new ShaderMaterial({
+  vertexShader: `varying vec3 vW; varying float vD; void main() { vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; vec4 mv = viewMatrix * w; vD = -mv.z; gl_Position = projectionMatrix * mv; }`,
+  fragmentShader: /* glsl */ `
+    varying vec3 vW; varying float vD;
+    float h2(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+    float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+      return mix(mix(h2(i), h2(i + vec2(1, 0)), f.x), mix(h2(i + vec2(0, 1)), h2(i + vec2(1, 1)), f.x), f.y); }
+    float seg(vec2 p, vec2 a, vec2 b) { vec2 d = b - a; return length(p - a - d * clamp(dot(p - a, d) / dot(d, d), 0.0, 1.0)); }
+    float pool(float d, float h) { return h * h / (d * d + h * h); }
+    void main() {
+      vec2 p = vW.xz;
+      vec3 col = vec3(0.020, 0.025, 0.034) * (0.65 + 0.45 * noise(p * vec2(0.9, 2.6)) + 0.35 * noise(p * 9.0));
+      vec2 g = (p - vec2(${PIT.x1.toFixed(3)}, ${PIT.z0.toFixed(3)})) * ${(UNIT_M / 10).toFixed(3)};
+      vec2 w = fwidth(g);
+      vec2 l = 1.0 - smoothstep(vec2(0.0), w * 1.4, abs(fract(g - 0.5) - 0.5));
+      col += vec3(0.020, 0.044, 0.072) * max(l.x, l.y) * clamp(1.2 - max(w.x, w.y) * 3.0, 0.0, 1.0);
+      float light = 0.0;
+      ${ARTERY_Z.map((z) => `light += pool(seg(p, vec2(-30.0, ${z.toFixed(2)}), vec2(${ARTERY_X1.toFixed(2)}, ${z.toFixed(2)})), ${(rowY(z) - FLOOR_Y).toFixed(3)});`).join(' ')}
+      ${CROSS_X.map((x) => `light += 0.8 * pool(seg(p, vec2(${x.toFixed(2)}, ${ARTERY_Z[0].toFixed(2)}), vec2(${x.toFixed(2)}, ${ARTERY_Z[2].toFixed(2)})), 0.6);`).join(' ')}
+      col += vec3(0.016, 0.050, 0.100) * light;
+      // corner shade along the two walls
+      float wall = min(p.y - ${PIT.z0.toFixed(2)}, p.y < ${PIT.z1.toFixed(2)} ? ${PIT.x1.toFixed(2)} - p.x : length(vec2(min(${PIT.x1.toFixed(2)} - p.x, 0.0), p.y - ${PIT.z1.toFixed(2)})));
+      col *= 0.55 + 0.45 * smoothstep(0.0, 0.7, wall);
+      col = mix(col, vec3(0.006, 0.015, 0.030), smoothstep(14.0, 60.0, vD));
+      gl_FragColor = vec4(col, 1.0);
+      #include <colorspace_fragment>
+    }`,
+});
+const earthMaterial = () => new ShaderMaterial({
+  side: DoubleSide,
+  vertexShader: `varying vec3 vW; varying vec3 vN; void main() { vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; vN = mat3(modelMatrix) * normal; gl_Position = projectionMatrix * viewMatrix * w; }`,
+  fragmentShader: /* glsl */ `
+    varying vec3 vW; varying vec3 vN;
+    float h2(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+    float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+      return mix(mix(h2(i), h2(i + vec2(1, 0)), f.x), mix(h2(i + vec2(0, 1)), h2(i + vec2(1, 1)), f.x), f.y); }
+    float stones(vec2 p, float r) { vec2 i = floor(p), f = fract(p) - 0.5; vec2 o = vec2(h2(i), h2(i + 7.3)) * 0.5 - 0.25; return 1.0 - smoothstep(r, r + 0.12, length(f - o)); }
+    void main() {
+      float s = (abs(vN.z) > 0.5 ? vW.x : vW.z + 40.0) * ${UNIT_M.toFixed(1)};
+      float depth = (${STREET_Y.toFixed(3)} - vW.y) * ${UNIT_M.toFixed(1)};
+      float wob = (noise(vec2(s * 0.12, 3.0)) - 0.5) * 1.6;
+      float a = smoothstep(3.8, 4.2, depth + wob), b = smoothstep(8.7, 9.3, depth + wob * 1.3);
+      vec3 made = vec3(0.060, 0.050, 0.046) * (0.55 + 0.7 * noise(vec2(s, depth) * 1.1)) + 0.035 * stones(vec2(s, depth) * 0.7, 0.10);
+      vec3 gravel = vec3(0.082, 0.064, 0.044) * (0.6 + 0.5 * noise(vec2(s, depth) * 2.0)) + vec3(0.075, 0.062, 0.046) * stones(vec2(s, depth * 1.3) * 1.3, 0.22);
+      float bed = noise(vec2(s * 0.05, depth * 1.4));
+      vec3 clay = vec3(0.022, 0.026, 0.034) * (0.55 + 0.9 * bed) + vec3(0.010, 0.013, 0.018) * smoothstep(0.62, 0.7, noise(vec2(s * 0.03 + 9.0, depth * 0.9)));
+      vec3 col = mix(mix(made, gravel, a), clay, b);
+      // contact lines between the layers
+      col += vec3(0.05, 0.07, 0.09) * (1.0 - smoothstep(0.0, 0.16 + fwidth(depth), abs(depth + wob - 4.0)));
+      col += vec3(0.05, 0.07, 0.09) * (1.0 - smoothstep(0.0, 0.16 + fwidth(depth), abs(depth + wob * 1.3 - 9.0)));
+      col *= abs(vN.x) > 0.5 ? 0.72 : 1.0;
+      col *= 1.0 - 0.45 * smoothstep(${(FLOOR_M - 5).toFixed(1)}, ${FLOOR_M.toFixed(1)}, depth);   // the corner where wall meets floor
+      gl_FragColor = vec4(col, 1.0);
+      #include <colorspace_fragment>
+    }`,
+});
+
+/** Depth scale and layer names, printed on the cut face. */
+function useRulerTexture() {
+  return useMemo(() => {
+    const c = document.createElement('canvas');
+    const px = 150; // per unit
+    const H = 40 / UNIT_M;
+    c.width = 2.4 * px;
+    c.height = H * px;
+    const g = c.getContext('2d')!;
+    const y = (m: number) => (m / UNIT_M) * px;
+    g.strokeStyle = 'rgba(200,225,245,0.75)';
+    g.fillStyle = 'rgba(214,232,248,0.92)';
+    g.lineWidth = 2;
+    g.textAlign = 'right';
+    g.textBaseline = 'middle';
+    const x = c.width - 12;
+    g.beginPath();
+    g.moveTo(x, 0);
+    g.lineTo(x, y(32));
+    for (let m = 0; m <= 32; m += 2) { g.moveTo(x, y(m)); g.lineTo(x - (m % 10 ? 9 : 24), y(m)); }
+    g.stroke();
+    g.font = '650 38px "Hanken Grotesk Variable", Helvetica, sans-serif';
+    [10, 20, 30].forEach((m) => g.fillText(`${m} m`, x - 36, y(m)));
+    g.font = '550 31px "Hanken Grotesk Variable", Helvetica, sans-serif';
+    g.fillStyle = 'rgba(190,210,228,0.8)';
+    STRATA.forEach((s) => g.fillText(s.name, x - 36, y(s.name === 'London Clay' ? 14.5 : (s.from + s.to) / 2)));
+    const t = new CanvasTexture(c);
+    t.colorSpace = SRGBColorSpace;
+    t.anisotropy = 8;
+    return { texture: t, w: 2.4, h: H };
+  }, []);
 }
 
-/** Pit walls and floor: survey lines on near-black, so depth reads without light. */
-function pitMaterial(floor: boolean) {
-  return new ShaderMaterial({
-    side: DoubleSide,
-    vertexShader: `varying vec3 vW; varying vec3 vN; void main() { vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; vN = mat3(modelMatrix) * normal; gl_Position = projectionMatrix * viewMatrix * w; }`,
-    fragmentShader: `varying vec3 vW; varying vec3 vN;
-      float ln(float v, float pitch) { float c = v / pitch; float w = fwidth(c); return 1.0 - smoothstep(0.0, w * 1.4, abs(fract(c - 0.5) - 0.5)); }
-      void main() {
-        ${floor
-    ? `float g = max(ln(vW.x, 0.5), ln(vW.z, 0.5));
-        vec3 col = vec3(0.004, 0.012, 0.026) + vec3(0.03, 0.10, 0.20) * g;`
-    : `float t = vW.y / ${STREET_Y.toFixed(2)};
-        float s = vW.x * abs(vN.z) + vW.z * abs(vN.x);
-        float strata = ln(vW.y + 0.025 * sin(s * 2.1), 0.21);
-        vec3 col = mix(vec3(0.004, 0.012, 0.026), vec3(0.022, 0.075, 0.17), t * t) + vec3(0.04, 0.15, 0.30) * strata * (0.25 + t);`}
-        gl_FragColor = vec4(col, 1.0);
-        #include <colorspace_fragment>
-      }`,
-  });
-}
-
-function Pit() {
-  const wall = useMemo(() => pitMaterial(false), []);
-  const floor = useMemo(() => pitMaterial(true), []);
-  const w = PIT.x1 - PIT.x0, d = PIT.z1 - PIT.z0, cx = (PIT.x0 + PIT.x1) / 2, cz = (PIT.z0 + PIT.z1) / 2;
-  const rim: [number, number, number, number][] = [[cx, PIT.z0, w, 0.035], [cx, PIT.z1, w, 0.035], [PIT.x0, cz, 0.035, d], [PIT.x1, cz, 0.035, d]];
+function Plane({ a, b, y0, y1, material }: { a: [number, number]; b: [number, number]; y0: number; y1: number; material: ShaderMaterial }) {
+  const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
   return (
-    <group>
-      <mesh position={[cx, 0, cz]} rotation={[-Math.PI / 2, 0, 0]} material={floor}><planeGeometry args={[w, d]} /></mesh>
-      {[PIT.z0, PIT.z1].map((z) => (
-        <mesh key={z} position={[cx, STREET_Y / 2, z]} material={wall}><planeGeometry args={[w, STREET_Y]} /></mesh>
-      ))}
-      {[PIT.x0, PIT.x1].map((x) => (
-        <mesh key={x} position={[x, STREET_Y / 2, cz]} rotation={[0, Math.PI / 2, 0]} material={wall}><planeGeometry args={[d, STREET_Y]} /></mesh>
-      ))}
-      {rim.map(([x, z, a, b], i) => (
-        <mesh key={i} position={[x, STREET_Y + 0.012, z]}><boxGeometry args={[a, 0.024, b]} /><meshBasicMaterial color="#8CC4F2" /></mesh>
-      ))}
-      {/* street surface, in four pieces so the pit stays open */}
-      {([[-40, 40, -40, PIT.z0], [-40, 40, PIT.z1, 24], [-40, PIT.x0, PIT.z0, PIT.z1], [PIT.x1, 40, PIT.z0, PIT.z1]] as const).map(([x0, x1, z0, z1], i) => (
-        <mesh key={i} position={[(x0 + x1) / 2, STREET_Y - 0.004, (z0 + z1) / 2]} renderOrder={1} rotation={[-Math.PI / 2, 0, 0]}>
-          <planeGeometry args={[x1 - x0, z1 - z0]} /><meshBasicMaterial color="#060D17" />
-        </mesh>
-      ))}
-    </group>
+    <mesh position={[(a[0] + b[0]) / 2, (y0 + y1) / 2, (a[1] + b[1]) / 2]} rotation={[0, a[1] === b[1] ? 0 : Math.PI / 2, 0]} material={material} userData={NO_GLOW} raycast={noRaycast}>
+      <planeGeometry args={[len, y1 - y0]} />
+    </mesh>
   );
 }
 
-const RIVER_POINTS = RIVER.getSpacedPoints(260);
-const ROAD_POINTS = ROADS.map(polyline);
-const ROUTE_POINTS = STREET_ROUTES.map((s) => polyline(s.pts));
+function Edge({ a, b }: { a: Vector3; b: Vector3 }) {
+  const d = b.clone().sub(a);
+  return (
+    <mesh position={a.clone().add(b).multiplyScalar(0.5)}>
+      <boxGeometry args={[Math.abs(d.x) + 0.03, 0.03, Math.abs(d.z) + 0.03]} />
+      <meshBasicMaterial color="#8CC4F2" />
+    </mesh>
+  );
+}
 
-export function Ground({ routeColor }: { routeColor: (edgeId: string) => string }) {
-  const blocks = useMemo(buildCity, []);
-  const material = useMemo(cityMaterial, []);
-  const city = useRef<InstancedMesh>(null);
-  useLayoutEffect(() => {
-    const o = new Object3D();
-    const seeds = new Float32Array(blocks.length);
-    blocks.forEach((b, i) => {
-      o.position.set(b.x, STREET_Y + b.h / 2, b.z);
-      o.rotation.y = b.a;
-      o.scale.set(b.w, b.h, b.d);
-      o.updateMatrix();
-      city.current!.setMatrixAt(i, o.matrix);
-      seeds[i] = b.s;
-    });
-    city.current!.geometry.setAttribute('aSeed', new InstancedBufferAttribute(seeds, 1));
-    city.current!.instanceMatrix.needsUpdate = true;
-  }, [blocks]);
+/** The ruler's wall is seen at a slant, so the print is widened to match. */
+const STRETCH = 1.6;
+const FAR = 560;
+const DEEP = FLOOR_Y;
+
+export function Ground() {
+  const raw = useLoader(FileLoader, CITY_URL, (l) => l.setResponseType('arraybuffer')) as unknown as ArrayBuffer;
+  const { buildings, roads, glass, glassRoads } = useMemo(() => decode(raw), [raw]);
+  const m = useMemo(() => ({ building: buildingMaterial(), glass: glassMaterial(), glassRoad: glassRoadMaterial(), road: roadMaterial(), street: streetMaterial(), sky: skyMaterial(), earth: earthMaterial(), floor: floorMaterial() }), []);
+  const ruler = useRulerTexture();
+  const p = (x: number, z: number) => new Vector3(x, STREET_Y + 0.015, z);
   return (
     <group>
-      <Pit />
-      <instancedMesh ref={city} args={[undefined, undefined, blocks.length]} material={material} frustumCulled={false} userData={{ noGlow: true }} raycast={() => null}>
-        <boxGeometry />
-      </instancedMesh>
-      <Strip points={RIVER_POINTS} half={RIVER_HALF} y={STREET_Y + 0.01} color="#3E8FD6" power={0.85} core={0} />
-      {ROAD_POINTS.map((p, i) => <Strip key={i} points={p} half={0.09} y={STREET_Y + 0.012} color="#4C9BD8" power={0.5} core={1} />)}
-      {ROUTE_POINTS.map((p, i) => <Strip key={i} points={p} half={0.2} y={STREET_Y + 0.02} color={routeColor(STREET_ROUTES[i].edge)} power={1.6} core={1} />)}
+      <mesh material={m.sky} userData={NO_GLOW} raycast={noRaycast} renderOrder={4}><sphereGeometry args={[620, 32, 24]} /></mesh>
+      <mesh geometry={buildings} material={m.building} userData={NO_GLOW} raycast={noRaycast} frustumCulled={false} />
+      <mesh geometry={glass} material={m.glass} userData={NO_GLOW} raycast={noRaycast} frustumCulled={false} renderOrder={6} onBeforeRender={setRes} />
+      <mesh geometry={glassRoads} material={m.glassRoad} userData={NO_GLOW} raycast={noRaycast} frustumCulled={false} renderOrder={5} onBeforeRender={setRes} />
+      <mesh geometry={roads} material={m.road} userData={NO_GLOW} raycast={noRaycast} frustumCulled={false} />
+      {([[-FAR, FAR, -FAR, PIT.z0], [PIT.x1, FAR, PIT.z0, PIT.z1]] as const).map(([x0, x1, z0, z1], i) => (
+        <mesh key={i} position={[(x0 + x1) / 2, STREET_Y, (z0 + z1) / 2]} rotation={[-Math.PI / 2, 0, 0]} material={m.street} userData={NO_GLOW} raycast={noRaycast}>
+          <planeGeometry args={[x1 - x0, z1 - z0]} />
+        </mesh>
+      ))}
+      <mesh position={[0, FLOOR_Y, PIT.z0 + 35]} rotation={[-Math.PI / 2, 0, 0]} material={m.floor} userData={NO_GLOW} raycast={noRaycast}>
+        <planeGeometry args={[140, 70]} />
+      </mesh>
+      <Plane a={[-70, PIT.z0]} b={[PIT.x1, PIT.z0]} y0={DEEP} y1={STREET_Y} material={m.earth} />
+      <Plane a={[PIT.x1, PIT.z0]} b={[PIT.x1, PIT.z1]} y0={DEEP} y1={STREET_Y} material={m.earth} />
+      <Plane a={[PIT.x1, PIT.z1]} b={[70, PIT.z1]} y0={DEEP} y1={STREET_Y} material={m.earth} />
+      <Edge a={p(-70, PIT.z0)} b={p(PIT.x1, PIT.z0)} />
+      <Edge a={p(PIT.x1, PIT.z0)} b={p(PIT.x1, PIT.z1)} />
+      <Edge a={p(PIT.x1, PIT.z1)} b={p(70, PIT.z1)} />
+      <mesh position={[PIT.x1 - 0.02, STREET_Y - ruler.h / 2, PIT.z1 - (ruler.w * STRETCH) / 2 - 0.1]} rotation={[0, -Math.PI / 2, 0]} scale={[STRETCH, 1, 1]} userData={NO_GLOW} raycast={noRaycast}>
+        <planeGeometry args={[ruler.w, ruler.h]} />
+        <meshBasicMaterial map={ruler.texture} transparent depthWrite={false} />
+      </mesh>
     </group>
   );
 }

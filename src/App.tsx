@@ -50,6 +50,9 @@ export default function App() {
         <EstateFeed />
       </div>
       <AssetDock />
+      <a className="credit" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">
+        © OpenStreetMap contributors
+      </a>
     </div>
   );
 }

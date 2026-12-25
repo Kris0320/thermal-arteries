@@ -30,9 +30,9 @@ const [BX, BY, BZ] = BATTERY_ANCHOR;
 const [EX, EY, EZ] = ESTATE_ANCHOR;
 
 const NODE_BOX = Object.fromEntries([
-  ...FARM_ANCHORS.map((f) => [f.id, box(f.base[0], f.base[2], 0.24, 0.2, f.riserTop, 1.5)]),
-  ['heat-battery', box(BX, BZ, 0.5, 0.36, 0, BY + 0.38)],
-  ['estate', box(EX + 0.05, EZ, 0.45, 0.75, EY, EY + 0.95)],
+  ...FARM_ANCHORS.map((f) => [f.id, box(f.base[0], f.base[2], 0.68, 0.5, f.riserTop, f.riserTop + 1.4)]),
+  ['heat-battery', box(BX, BZ, 0.5, 0.36, BY - 0.42, BY + 0.38)],
+  ['estate', box(EX, EZ, 1.5, 2.3, EY, EY + 2.4)],
 ]) as Record<AssetId, Box3>;
 
 /** Label height above the node top, in world units. */

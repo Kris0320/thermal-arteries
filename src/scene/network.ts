@@ -9,15 +9,24 @@
 // legibility choice.
 import type { AssetId } from '../state/twinStore';
 
+// ── Scale ─────────────────────────────────────────────────────────────────
+/** One unit is 8 metres, for everything: tunnels, trains, depth, buildings. */
+export const UNIT_M = 8;
+/** Deep tube running tunnels are 3.56 m inside; with the lining, about 3.84 m. */
+export const PIPE_R = 1.92 / UNIT_M;
+/** Siemens 2024 Stock: 9 cars, 113.7 m long, 2.648 m wide, 2.844 m high. */
+export const TRAIN = { cars: 9, length: 113.7 / UNIT_M, width: 2.648 / UNIT_M, height: 2.844 / UNIT_M };
+
 // ── Plan constants ────────────────────────────────────────────────────────
-/** Y of every horizontal pipe centreline. */
+/** Centreline of the middle artery. */
 export const PIPE_Y = 0.32;
-export const PIPE_R = 0.24;
-/** Street level. The estate stands on it; everything else is in the cutting. */
-export const STREET_Y = 1.25;
-/** The pit cut into the street. Its west and south sides sit well clear of the
- *  network, because the camera looks in over them. */
-export const PIT = { x0: -5.7, x1: 3.25, z0: -2.75, z1: 3.75 } as const;
+/** Street level, 24 m above the middle artery: the average deep tube depth. */
+export const STREET_Y = PIPE_Y + 24 / UNIT_M;
+/** Tunnels run at different depths, as they do in reality: 19, 24 and 29 m. */
+const ROW_DROP = 5 / UNIT_M;
+export const rowY = (z: number) => PIPE_Y - (z / 1.9) * ROW_DROP;
+/** Edges of the cut: ground remains north of z0 and, up to z1, east of x1. */
+export const PIT = { x1: 3.25, z0: -2.75, z1: 5 } as const;
 /** Slightly fatter so a junction reads as a fitting, not an overlap. */
 export const JUNCTION_R = 0.31;
 
@@ -31,7 +40,7 @@ export const CROSS_X = [-1.5, 1.5] as const;
 
 /** Terminal node anchors on the centre artery. */
 export const BATTERY_X = -3.85;
-export const ESTATE_X = 4.05;
+export const ESTATE_X = 5.45;
 
 export type EdgeKind = 'artery' | 'cross' | 'spur' | 'riser';
 
@@ -57,8 +66,8 @@ function buildEdges(): PipeEdge[] {
       edges.push({
         id: `artery-${row}-${i}`,
         kind: 'artery',
-        from: [xs[i], PIPE_Y, z],
-        to: [xs[i + 1], PIPE_Y, z],
+        from: [xs[i], rowY(z), z],
+        to: [xs[i + 1], rowY(z), z],
         radius: PIPE_R,
         row,
       });
@@ -72,8 +81,8 @@ function buildEdges(): PipeEdge[] {
       edges.push({
         id: `cross-${c}-${i}`,
         kind: 'cross',
-        from: [x, PIPE_Y, zs[i]],
-        to: [x, PIPE_Y, zs[i + 1]],
+        from: [x, rowY(zs[i]), zs[i]],
+        to: [x, rowY(zs[i + 1]), zs[i + 1]],
         radius: PIPE_R * 0.86,
         row: 3 + c,
       });
@@ -106,7 +115,7 @@ export const EDGES: PipeEdge[] = buildEdges();
 // ── Junctions ─────────────────────────────────────────────────────────────
 /** Every artery × cross-run intersection gets a collar so it reads as joined. */
 export const JUNCTIONS: [number, number, number][] = CROSS_X.flatMap((x) =>
-  ARTERY_Z.map((z) => [x, PIPE_Y, z] as [number, number, number]),
+  ARTERY_Z.map((z) => [x, rowY(z), z] as [number, number, number]),
 );
 
 // ── Attached assets ───────────────────────────────────────────────────────
@@ -118,11 +127,12 @@ export interface FarmAnchor {
   riserTop: number;
 }
 
-/** Farms sit ON the network: two on cross-run junctions, one mid-span. */
+/** Farms stand at street level, each on a shaft up from the network: two from
+ *  cross-run junctions, one mid-span. */
 export const FARM_ANCHORS: FarmAnchor[] = [
-  { id: 'farm-1', base: [CROSS_X[0], PIPE_Y, ARTERY_Z[0]], riserTop: 0.72 },
-  { id: 'farm-2', base: [0, PIPE_Y, ARTERY_Z[1]], riserTop: 0.72 },
-  { id: 'farm-3', base: [CROSS_X[1], PIPE_Y, ARTERY_Z[2]], riserTop: 0.72 },
+  { id: 'farm-1', base: [CROSS_X[0], rowY(ARTERY_Z[0]), ARTERY_Z[0]], riserTop: STREET_Y },
+  { id: 'farm-2', base: [0, rowY(ARTERY_Z[1]), ARTERY_Z[1]], riserTop: STREET_Y },
+  { id: 'farm-3', base: [CROSS_X[1], rowY(ARTERY_Z[2]), ARTERY_Z[2]], riserTop: STREET_Y },
 ];
 
 export const BATTERY_ANCHOR: [number, number, number] = [BATTERY_X, PIPE_Y + 0.06, 0];
@@ -140,7 +150,7 @@ const CROSS_IDS = EDGES.filter((e) => e.kind === 'cross').map((e) => e.id);
 export const ROUTE_EDGES: Record<'battery' | 'farms' | 'estate', string[]> = {
   battery: [...ARTERY_IDS, ...CROSS_IDS, 'spur-battery'],
   farms: [...ARTERY_IDS, ...CROSS_IDS, 'riser-farm-1', 'riser-farm-2', 'riser-farm-3'],
-  estate: [...ARTERY_IDS, ...CROSS_IDS, 'spur-estate'],
+  estate: [...ARTERY_IDS, ...CROSS_IDS, 'spur-estate', 'riser-estate'],
 };
 
 /**

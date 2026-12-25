@@ -18,7 +18,7 @@ export const STATUS_PLAIN: Record<OperationalStatus, string> = {
 
 export const DESTINATION_NOTES: Record<HeatDestination, string> = {
   battery: 'Heat is being stored underground, which cools the tunnels.',
-  farms: 'Heat is going up to the three farms.',
+  farms: 'Heat is going up the shafts to the three farms.',
   estate: 'Heat is going to the housing estate.',
   paused: 'Autopilot is off, so no heat is being moved.',
 };
