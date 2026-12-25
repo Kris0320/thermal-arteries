@@ -4,6 +4,7 @@ import { useEffect, useLayoutEffect, useRef } from 'react';
 import { useCopy, type Copy } from '../i18n';
 import { selectHeatDestination } from '../state/selectors';
 import { useTwin, type TwinState } from '../state/twinStore';
+import { isReading } from '../ui/numbers';
 import { hideTip, useTip, type Tip } from './tips';
 
 interface Words { name: string; text: string; rows?: [string, string][]; more?: string }
@@ -83,7 +84,7 @@ export function HoverTip() {
     <div ref={ref} id="tip" className="tip" role="tooltip">
       <strong>{words.name}</strong>
       <p>{words.text}</p>
-      {words.rows && <dl>{words.rows.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>}
+      {words.rows && <dl>{words.rows.map(([k, v]) => <div key={k}><dt>{k}</dt><dd className={isReading(v) ? 'num' : undefined}>{v}</dd></div>)}</dl>}
       {words.more && <small>{words.more}</small>}
     </div>
   );

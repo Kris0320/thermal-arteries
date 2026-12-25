@@ -6,6 +6,7 @@
 // Everything per-frame is imperative (no React state), and the whole pass is
 // skipped while the camera, canvas size and label content are unchanged and no
 // label is still gliding.
+import { isReading } from '../ui/numbers';
 import { useFrame, useThree } from '@react-three/fiber';
 import { Html } from '@react-three/drei';
 import { useRef } from 'react';
@@ -181,6 +182,14 @@ function glideTo(p: Parts, at: LabelPlacement, input: LabelInput, now: number, r
   return { ...at, x, y };
 }
 
+/** One value; a bare number takes the number font. */
+function valueNode(tag: string, text: string) {
+  const n = document.createElement(tag);
+  n.textContent = text;
+  if (isReading(text)) n.className = 'num';
+  return n;
+}
+
 /** The label opened into a card. Built by hand, as this layer runs outside React. */
 function writeCard(el: HTMLDivElement, entry: LabelEntry) {
   const make = (tag: string, text?: string, ...children: HTMLElement[]) => {
@@ -193,7 +202,7 @@ function writeCard(el: HTMLDivElement, entry: LabelEntry) {
   close.setAttribute('aria-hidden', 'true');
   const card = make('div', undefined,
     make('header', undefined, make('strong', entry.name), close),
-    make('dl', undefined, ...entry.card.rows.map(([k, v]) => make('div', undefined, make('dt', k), make('dd', v)))),
+    make('dl', undefined, ...entry.card.rows.map(([k, v]) => make('div', undefined, make('dt', k), valueNode('dd', v)))),
     make('p', entry.card.note));
   card.className = 'card';
   el.replaceChildren(card);
@@ -202,10 +211,12 @@ function writeCard(el: HTMLDivElement, entry: LabelEntry) {
 function writeContent(p: Parts, entry: LabelEntry, plan: LabelPlan, open: boolean) {
   const el = p.box!;
   const text = plan.compact ? entry.name : `${entry.name} · ${entry.value}`;
-  const signature = open ? JSON.stringify(entry) : `${plan.strong}|${text}`;
+  // The fonts' state is in here so that a label is measured again once they arrive.
+  const signature = `${document.fonts.status}|${open ? JSON.stringify(entry) : `${plan.strong}|${text}`}`;
   if (signature === p.signature && el === p.measured) return;
   if (open) writeCard(el, entry);
-  else el.textContent = text;
+  else if (plan.compact) el.textContent = text;
+  else el.replaceChildren(`${entry.name} · `, valueNode('span', entry.value));
   el.style.padding = open ? '11px 13px' : plan.strong ? '5px 10px' : '4px 8px';
   el.style.fontSize = plan.strong ? '13px' : '12px';
   el.style.color = plan.strong ? SCENE_TOKENS.labelInk : SCENE_TOKENS.labelInkMuted;

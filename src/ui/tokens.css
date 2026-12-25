@@ -35,6 +35,8 @@
   --lift: 0 0 0 1px var(--rule), 0 12px 32px rgba(0, 0, 0, 0.45);
 
   --font-sans: "Hanken Grotesk Variable", "Helvetica Neue", Arial, "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
+  /* Readings only: squared digits, against the rounder text font. */
+  --font-num: "Chakra Petch", var(--font-sans);
   --dur: 220ms;
   --ease: cubic-bezier(0.2, 0, 0.2, 1);
 }
