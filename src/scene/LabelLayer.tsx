@@ -114,14 +114,14 @@ function isOccluded(id: AssetId, camera: Camera): boolean {
 }
 
 // ── Label hierarchy by canvas width ───────────────────────────────────────
+/** Below this a picked place opens the tip (HoverTip.tsx), not a card. */
+export const NARROW = 1024;
 type LabelPlan = { show: boolean; compact: boolean; strong: boolean };
 
 /** Exactly one label is `focused`: the selected one, else the hovered one. */
 function labelPlan(focused: boolean, width: number): LabelPlan {
-  if (width < 520) return { show: false, compact: true, strong: false }; // Pass 1 threshold preserved
+  if (width < NARROW) return { show: true, compact: true, strong: focused }; // name only: the tip has the rest
   if (focused) return { show: true, compact: false, strong: true };
-  if (width < 640) return { show: false, compact: true, strong: false }; // focus-only
-  if (width < 900) return { show: true, compact: true, strong: false }; // name only
   return { show: true, compact: false, strong: false };
 }
 
@@ -329,7 +329,7 @@ export function LabelLayer({
       const p = part(e.id);
       const plan = labelPlan(e.id === focusId, width);
       const occluded = plan.show && isOccluded(e.id, camera);
-      const open = e.id === selectedId && plan.strong;
+      const open = e.id === selectedId && plan.strong && !plan.compact;
       if (plan.show) writeContent(p, e, plan, open);
       l.meta.set(e.id, { strong: plan.strong, occluded });
       const { anchor, top } = LIVE_POINTS[e.id];
@@ -347,7 +347,8 @@ export function LabelLayer({
         priority: e.id === focusId ? 0 : e.id === hoveredId ? 1 : 2,
         // An occluded label goes, unless it has focus: then it only dims, so
         // the operator never loses the reading they asked for.
-        hidden: !plan.show || (occluded && !plan.strong),
+        // On a phone the name of the opened store layer stands in the same place as the battery's.
+        hidden: !plan.show || (occluded && !plan.strong) || (plan.compact && !plan.strong && e.id === 'heat-battery' && layers.open > 0.5),
         body: projectBox(LIVE_BOX[e.id], camera, width, height),
       };
     });
@@ -356,7 +357,9 @@ export function LabelLayer({
       projectBox(TUNNELS.clone().translate(_v.set(0, lift('tunnels'), 0)), camera, width, height),
       { x0: 0, y0: 0, x1: width, y1: insetX ? 88 : 0 }, // the top bar
       { x0: 0, y0: height - (insetX ? 60 : 0), x1: width, y1: height }, // the tools along the bottom
-    ]);
+    ], width < NARROW && height > 520 ? 48 : 0);
+    // The tip of a picked place stands clear of the model itself (Hits.tsx).
+    for (const i of l.inputs) part(i.id as AssetId).box!.dataset.base = i.body.y1.toFixed();
     draw();
   });
 

@@ -13,6 +13,9 @@ export type Tip = { id: AssetId | PartId | ReadingId; depthM?: number; /** Stand
 
 export const useTip = create<{ tip: Tip | null }>(() => ({ tip: null }));
 
+/** Last place of the pointer, and whether it was a finger. */
+export const pointer = { x: 0, y: 0, touch: false };
+
 /** Long enough that crossing the model on the way elsewhere shows nothing. */
 const DELAY_MS = 200;
 let timer: ReturnType<typeof setTimeout> | undefined;

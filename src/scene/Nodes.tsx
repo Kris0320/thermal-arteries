@@ -100,13 +100,13 @@ function pointerHandlers(c: NodeCommonProps) {
     },
     onPointerOver: (e: ThreeEvent<PointerEvent>) => {
       e.stopPropagation();
-      c.onHover(true);
+      if (e.pointerType !== 'touch') c.onHover(true); // a finger does not hover
     },
     // Crossing from one mesh of a model to another can count as leaving it, with no
     // new 'over': any move on the model puts that right in the same event.
     onPointerMove: (e: ThreeEvent<PointerEvent>) => {
       e.stopPropagation();
-      if (!e.buttons) c.onHover(true);
+      if (!e.buttons && e.pointerType !== 'touch') c.onHover(true);
     },
     onPointerOut: () => c.onHover(false),
   };

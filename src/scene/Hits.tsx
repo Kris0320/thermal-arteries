@@ -11,8 +11,9 @@ import { edgeTransform } from './kit';
 import { Layer, Stretch } from './Layer';
 import { layers, lift, type LayerName } from './layers';
 import { ARTERY_Z, BLOCK, FLOOR_Y, PIPE_R, RISER_R, SLAB, STREET_Y, TRAIN, UNIT_M, rowY, type PipeEdge } from './network';
+import { NARROW } from './LabelLayer';
 import { trainX } from './Nodes';
-import { hideTip, pickPart, showTip, type HitPart, type PartId } from './tips';
+import { hideTip, pickPart, pointer, showTip, useTip, type HitPart, type PartId } from './tips';
 
 const HIT_LAYER = 7;
 
@@ -27,6 +28,14 @@ function useHitLayers(lit: boolean) {
 function Shape({ part, lit = false, children, ...mesh }: MeshProps & { part: HitPart; lit?: boolean }) {
   const ref = useHitLayers(lit);
   return <mesh ref={ref} userData={{ part }} {...mesh}>{children}<meshBasicMaterial /></mesh>;
+}
+
+/** A picked place: from the top of its name to the foot of the model. */
+function boxOf(id: AssetId) {
+  const label = document.querySelector<HTMLElement>(`[data-label="${id}"]`);
+  if (!label) return undefined;
+  const r = label.getBoundingClientRect();
+  return new DOMRect(r.x, r.y, r.width, Math.max(r.height, Number(label.dataset.base ?? 0) - r.y));
 }
 
 const ROWS = [{ row: 0, name: 'far' }, { row: 2, name: 'near' }] as const;
@@ -44,6 +53,7 @@ export function Hits({ place, selected, pipes, shafts, onMiss }: {
   /** A click on a part selects nothing, as a click beside the model does. */
   onMiss: () => void;
 }) {
+  const narrow = useThree((s) => s.size.width) < NARROW;
   const [found, setFound] = useState<{ id: PartId; depthM?: number } | null>(null);
   const trains = useRef<(Group | null)[]>([]);
   const raycaster = useThree((s) => s.raycaster), events = useThree((s) => s.events);
@@ -54,35 +64,49 @@ export function Hits({ place, selected, pipes, shafts, onMiss }: {
   useEffect(() => {
     // A selected building has its card open, which says more.
     if (place && place !== selected) showTip({ id: place });
-    else if (id) showTip({ id, depthM });
+    else if (id) showTip({ id, depthM }, pointer.touch);
+    else if (selected && narrow) showTip({ id: selected, by: boxOf(selected) }, true);
     else hideTip();
-  }, [place, selected, id, depthM]);
+  }, [place, selected, id, depthM, narrow]);
   useEffect(() => hideTip, []);
+  // With no hover to end, closing the tip is what lets go of the thing it was about.
+  useEffect(() => useTip.subscribe((s) => {
+    if (s.tip || !pointer.touch) return;
+    setFound(null);
+    if (narrow) onMiss();
+  }), [narrow, onMiss]);
 
   // Trains move under a pointer that rests, so look again now and then.
   const wait = useRef(0);
   useFrame((_, dt) => {
     ROWS.forEach(({ row }, i) => trains.current[i]?.position.setX(trainX[row]));
-    if (id !== 'train' && id !== 'tunnel-near' && id !== 'tunnel-far') return;
+    if (pointer.touch || id !== 'train' && id !== 'tunnel-near' && id !== 'tunnel-far') return;
     if ((wait.current += dt) > 0.15) { wait.current = 0; events.update?.(); }
   });
 
   const onPointerMove = (e: ThreeEvent<PointerEvent>) => {
     if (e.pointerType === 'touch') return;
-    const next = e.buttons ? null : pickPart(e.intersections.map((h) => ({
+    const next = e.buttons ? null : partAt(e);
+    setFound((was) => (was?.id === next?.id && was?.depthM === next?.depthM ? was : next));
+  };
+  const partAt = (e: ThreeEvent<MouseEvent>) => pickPart(e.intersections.map((h) => ({
       part: h.object.userData.part,
       x: h.point.x,
       top: (h.face?.normal.y ?? 0) > 0.5,
       depthM: Math.max(1, Math.round((STREET_Y + (h.object.userData.part === 'slab' ? lift('surface') : 0) - h.point.y) * UNIT_M)),
     })), layers.open > 0.5, BLOCK);
-    setFound((was) => (was?.id === next?.id && was?.depthM === next?.depthM ? was : next));
-  };
   const onClick = (e: ThreeEvent<MouseEvent>) => {
-    if (e.delta <= 2 && e.intersections.every((h) => h.object.userData.part)) onMiss();
+    if (pointer.touch) {
+      const at = e.delta <= 8 && partAt(e);
+      if (!at) return;
+      e.stopPropagation(); // not on to a building behind it
+      onMiss();
+      setFound(at);
+    } else if (e.delta <= 2 && e.intersections.every((h) => h.object.userData.part)) onMiss();
   };
 
   return (
-    <group onPointerMove={onPointerMove} onPointerLeave={() => setFound(null)} onClick={onClick}>
+    <group onPointerMove={onPointerMove} onPointerLeave={() => { if (!pointer.touch) setFound(null); }} onClick={onClick}>
       <Layer name="tunnels">
         {ROWS.map(({ row, name }, i) => (
           <group key={row} position={[0, rowY(ARTERY_Z[row]), ARTERY_Z[row]]}>

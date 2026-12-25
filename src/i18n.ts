@@ -124,6 +124,16 @@ const en = {
       more: 'Click for details',
     },
   },
+  phone: {
+    more: 'More',
+    controls: 'Controls',
+    raise: 'Raise the panel',
+    lower: 'Lower the panel',
+    openLayers: 'Layers',
+    closeLayers: 'Close',
+    short: { temperature: 'Tunnels', comfort: 'Comfort', reserves: 'Reserves' },
+    tabs: { goals: 'Heat goes to', status: 'Status', history: 'Records' },
+  },
   view: { label: 'View', in: 'Zoom in', out: 'Zoom out', home: 'Back to the full view' },
   scene: {
     label: '3D model of the heat network',
@@ -264,6 +274,16 @@ const zh: Copy = {
       idle: '未使用',
       more: '点击查看详情',
     },
+  },
+  phone: {
+    more: '更多',
+    controls: '操作面板',
+    raise: '升起面板',
+    lower: '降下面板',
+    openLayers: '分层',
+    closeLayers: '合上',
+    short: { temperature: '隧道温度', comfort: '乘客舒适', reserves: '能源储备' },
+    tabs: { goals: '热量去向', status: '状态', history: '记录' },
   },
   view: { label: '视角', in: '放大', out: '缩小', home: '回到全景' },
   scene: {

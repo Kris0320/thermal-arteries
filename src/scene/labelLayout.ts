@@ -122,6 +122,8 @@ export function layoutLabels(
   insetX = 0,
   /** What an opened card should keep clear of besides the nodes. */
   avoid: readonly Rect[] = [],
+  /** Height at the top that belongs to the title. */
+  insetTop = 0,
 ): Map<string, LabelPlacement> {
   const out = new Map<string, LabelPlacement>();
   const placed: Rect[] = [];
@@ -141,7 +143,7 @@ export function layoutLabels(
     const at = (slot: number) => {
       const [kx, ky] = SLOTS[slot];
       const x = clamp(l.ax + kx * (l.w / 2 + 10), insetX + EDGE_PAD + l.w / 2, width - insetX - EDGE_PAD - l.w / 2);
-      const y = clamp(l.ay + ky * (l.h + LABEL_GAP + 1), EDGE_PAD + l.h / 2, height - EDGE_PAD - l.h / 2);
+      const y = clamp(l.ay + ky * (l.h + LABEL_GAP + 1), insetTop + EDGE_PAD + l.h / 2, height - EDGE_PAD - l.h / 2);
       return { x, y, rect: around(x, y, l.w, l.h) };
     };
 

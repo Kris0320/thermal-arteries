@@ -103,11 +103,14 @@ function CameraRig({
   const framed = useRef(false);
   const seen = useRef(0);
 
+  // The phone's sheet moves; `bottom` follows it, so the model glides clear of it.
+  const bottom = useRef(insets.bottom);
+
   // Fit to the part of the canvas the panels leave free, then widen the view so
   // that part lands in the middle and the ground runs under the panels.
   const freeW = Math.max(200, width - insets.x * 2);
-  const freeH = Math.max(200, height - insets.top - insets.bottom);
   const fit = (open: number, dir: Vector3) => {
+    const freeH = Math.max(200, height - insets.top - bottom.current);
     const b = boundsAt(open);
     const center = b.getCenter(new Vector3());
     return { center, dist: fitDistance(freeW / freeH, dir, cornersOf(b, center)) * (height / freeH) * 0.98 * (1 + (freeW < 640 ? 0.28 : 0.1) * open) }; // room for the layer names
@@ -118,7 +121,9 @@ function CameraRig({
     controls.current.maxDistance = dist * 1.2;
   };
 
+  const shift = () => camera.setViewOffset(width, height, 0, (bottom.current - insets.top) / 2, width, height);
   useLayoutEffect(() => {
+    bottom.current = insets.bottom;
     // First frame uses the default angle; later resizes keep whatever angle the
     // operator has orbited to and only correct distance.
     const { center } = fit(layers.open, directionFor(AZIMUTH, elevationAt(layers.open)));
@@ -130,7 +135,7 @@ function CameraRig({
     camera.fov = FOV;
     camera.near = 1;
     camera.far = 900;
-    camera.setViewOffset(width, height, 0, (insets.bottom - insets.top) / 2, width, height);
+    shift();
     camera.lookAt(center);
     controls.current?.target.copy(center);
     limits(dist);
@@ -138,7 +143,21 @@ function CameraRig({
     // `interactive` remounts the controls, so they need their target and limits
     // again; it also returns an inert plate to a full, unzoomed framing.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [camera, width, height, controls, interactive, insets]);
+  }, [camera, width, height, controls, interactive, insets.x, insets.top]);
+
+  // The sheet went up or down: same angle and zoom, in the new free space.
+  useFrame((_, dt) => {
+    if (bottom.current === insets.bottom) return;
+    const target: Vector3 | undefined = controls.current?.target;
+    if (!target) return;
+    const off = camera.position.clone().sub(target), dir = off.clone().normalize();
+    const before = fit(layers.open, dir).dist, left = insets.bottom - bottom.current;
+    bottom.current = instant || Math.abs(left) < 1 ? insets.bottom : bottom.current + left * (1 - Math.exp(-Math.min(dt, 0.05) * 11));
+    const { dist } = fit(layers.open, dir);
+    limits(dist);
+    camera.position.copy(target).addScaledVector(off, dist / before);
+    shift();
+  }, -2);
 
   // While the block opens, move by the difference between two framings, so the
   // operator's own angle and zoom are carried along.
@@ -248,8 +267,7 @@ function ControlsTick({ controls }: { controls: React.MutableRefObject<any> }) {
 const PIXEL_BUDGET = 2_300_000;
 function dprForWindow() {
   const { innerWidth: w, innerHeight: h } = window;
-  if (w < 1024) return 1.25;
-  return Math.max(1, Math.min(1.75, Math.sqrt(PIXEL_BUDGET / (w * h))));
+  return Math.max(1, Math.min(w < 1024 ? 2 : 1.75, Math.sqrt(PIXEL_BUDGET / (w * h))));
 }
 
 export function TwinCanvas({

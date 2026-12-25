@@ -9,7 +9,7 @@ const QUARTERS = [1, 2, 3, 4] as const;
 /** The source demo runs at about eight seconds a quarter. */
 const QUARTER_MS = 8000;
 
-function Timeline() {
+export function Timeline() {
   const t = useCopy();
   const year = useTwin((s) => s.fiscalYear);
   const quarter = useTwin((s) => s.quarter);
@@ -61,7 +61,7 @@ function Timeline() {
   );
 }
 
-function About({ onClose }: { onClose: () => void }) {
+export function About({ onClose }: { onClose: () => void }) {
   const t = useCopy();
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();

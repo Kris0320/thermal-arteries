@@ -5,7 +5,7 @@ import { useCopy, type Copy } from '../i18n';
 import { selectHeatDestination } from '../state/selectors';
 import { useTwin, type TwinState } from '../state/twinStore';
 import { isReading } from '../ui/numbers';
-import { hideTip, useTip, type Tip } from './tips';
+import { hideTip, pointer, useTip, type Tip } from './tips';
 
 interface Words { name: string; text: string; rows?: [string, string][]; more?: string }
 
@@ -40,9 +40,17 @@ function describe({ id, depthM }: Tip, t: Copy, s: TwinState): Words {
 }
 
 const GAP = 16, EDGE = 8;
-const pointer = { x: 0, y: 0 };
+/** On a phone: under the title, above the sheet. */
+function placeNarrow(w: number, h: number, by?: DOMRect) {
+  const at = by ? { x: by.left + by.width / 2, top: by.top, bottom: by.bottom } : { x: pointer.x, top: pointer.y - 14, bottom: pointer.y + 14 };
+  const sheet = document.querySelector('.sheet')?.getBoundingClientRect().top ?? window.innerHeight;
+  const floor = at.top > sheet ? window.innerHeight : sheet;
+  const x = Math.min(window.innerWidth - EDGE - w, Math.max(EDGE, at.x - w / 2));
+  const above = at.top - 10 - h, below = at.bottom + 10;
+  return { x, y: above >= 60 ? above : below + h <= floor - EDGE ? below : Math.max(EDGE, above) };
+}
 
-export function HoverTip() {
+export function HoverTip({ narrow }: { narrow: boolean }) {
   const tip = useTip((s) => s.tip);
   const t = useCopy();
   const state = useTwin();
@@ -52,6 +60,11 @@ export function HoverTip() {
     const el = ref.current, by = useTip.getState().tip?.by;
     if (!el) return;
     const w = el.offsetWidth, h = el.offsetHeight, { innerWidth: vw, innerHeight: vh } = window;
+    if (narrow) {
+      const p = placeNarrow(w, h, by);
+      el.style.transform = `translate(${Math.round(p.x)}px, ${Math.round(p.y)}px)`;
+      return;
+    }
     // Right of the pointer and below it; on the other side where there is no room.
     let x = by ? by.right + 8 : pointer.x + GAP, y = by ? by.top - 10 : pointer.y + GAP;
     if (x + w > vw - EDGE) x = by ? vw - EDGE - w : pointer.x - GAP - w;
@@ -62,21 +75,24 @@ export function HoverTip() {
   useLayoutEffect(place);
 
   useEffect(() => {
-    const move = (e: PointerEvent) => { pointer.x = e.clientX; pointer.y = e.clientY; place(); };
+    const read = (e: PointerEvent) => { pointer.x = e.clientX; pointer.y = e.clientY; pointer.touch = e.pointerType === 'touch'; };
+    const down = (e: PointerEvent) => { read(e); hideTip(); };
+    // A tip opened by a finger stays where it was tapped.
+    const move = (e: PointerEvent) => { if (e.pointerType === 'touch') return; read(e); place(); };
     const key = (e: KeyboardEvent) => { if (e.key === 'Escape') hideTip(); };
     window.addEventListener('pointermove', move);
-    window.addEventListener('pointerdown', hideTip, true);
+    window.addEventListener('pointerdown', down, true);
     window.addEventListener('scroll', hideTip, true);
     window.addEventListener('wheel', hideTip, { capture: true, passive: true });
     window.addEventListener('keydown', key);
     return () => {
       window.removeEventListener('pointermove', move);
-      window.removeEventListener('pointerdown', hideTip, true);
+      window.removeEventListener('pointerdown', down, true);
       window.removeEventListener('scroll', hideTip, true);
       window.removeEventListener('wheel', hideTip, true);
       window.removeEventListener('keydown', key);
     };
-  }, []);
+  }, [narrow]);
 
   if (!tip) return null;
   const words = describe(tip, t, state);
@@ -85,7 +101,7 @@ export function HoverTip() {
       <strong>{words.name}</strong>
       <p>{words.text}</p>
       {words.rows && <dl>{words.rows.map(([k, v]) => <div key={k}><dt>{k}</dt><dd className={isReading(v) ? 'num' : undefined}>{v}</dd></div>)}</dl>}
-      {words.more && <small>{words.more}</small>}
+      {words.more && !narrow && !pointer.touch && <small>{words.more}</small>}
     </div>
   );
 }

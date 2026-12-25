@@ -9,7 +9,7 @@
 // primary layer; routing is a sparse travelling highlight over it.
 import { useFrame, useThree } from '@react-three/fiber';
 import { Html } from '@react-three/drei';
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   AdditiveBlending,
   BackSide,
@@ -310,6 +310,7 @@ export function TwinScene({
   const hoverHandler = (id: AssetId) => (v: boolean) =>
     setHovered((h) => (v ? id : h === id ? null : h));
   const toggle = (id: AssetId) => () => selectAsset(selectedAssetId === id ? null : id);
+  const clearSelection = useCallback(() => selectAsset(null), [selectAsset]);
   useEffect(() => {
     if (!interactive) setHovered(null);
   }, [interactive]);
@@ -450,7 +451,7 @@ export function TwinScene({
         <Shadows pads={STORE_PADS} y={FLOOR_Y + 0.012} />
         <BatteryVessel chargePct={heatBatteryChargePct} {...nodeProps('heat-battery')} />
       </Layer>
-      {interactive && <Hits place={hovered} selected={selectedAssetId} pipes={HEAT_PIPES} shafts={RISERS} onMiss={() => selectAsset(null)} />}
+      {interactive && <Hits place={hovered} selected={selectedAssetId} pipes={HEAT_PIPES} shafts={RISERS} onMiss={clearSelection} />}
       {LAYER_NAMES.map((l) => (
         <Layer key={l.name} name={l.name}>
           <Html position={[BLOCK.x0, l.y, BLOCK.z0]} zIndexRange={[10, 0]} style={{ pointerEvents: 'none' }}>
