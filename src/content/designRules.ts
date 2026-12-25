@@ -1,5 +1,5 @@
 // ── Colour and shape rules ────────────────────────────────────────────────
-// Read by the Design rules panel and written out to docs/colour-rules.md by
+// Read by the Design rules panel and written out (in English) to docs/colour-rules.md by
 // designRules.test.ts. Change a rule here, then run `npx vitest run -u`.
 export type RuleId = 'temperature' | 'heat' | 'white' | 'flow' | 'good' | 'alert' | 'plain';
 
@@ -10,10 +10,21 @@ export interface Rule {
   shape: string;
 }
 
-export const INTRO =
-  'Each colour has one job, and always comes with the same shape, icon or words. Nothing is told by colour alone.';
+export interface DesignRulesCopy {
+  intro: string;
+  colours: string;
+  why: string;
+  rules: Rule[];
+  exceptions: string;
+  decisions: { title: string; text: string }[];
+}
 
-export const RULES: Rule[] = [
+const en: DesignRulesCopy = {
+  intro: 'Each colour has one job, and always comes with the same shape, icon or words. Nothing is told by colour alone.',
+
+  colours: 'Colours and shapes',
+  why: 'Why it looks this way',
+  rules: [
   { id: 'temperature', colour: 'Blue to orange', means: 'Temperature, from cool to warm', shape: 'Pipes, and the tunnel temperature reading' },
   { id: 'heat', colour: 'Orange', means: 'Heat arriving, or heat in store', shape: 'Light rising from the ground; the filled part of the heat battery' },
   { id: 'white', colour: 'White', means: 'Selected, or switched on', shape: 'A still outline round a goal, a building or its card; a switch that is on' },
@@ -21,12 +32,9 @@ export const RULES: Rule[] = [
   { id: 'good', colour: 'Green', means: 'In good condition', shape: 'Passenger comfort, at 50% or more' },
   { id: 'alert', colour: 'Red', means: 'Something needs attention', shape: 'Always with a warning icon and words, only in the panels' },
   { id: 'plain', colour: 'Blue-grey', means: 'Background, or a reading with no judgement', shape: 'The city, energy reserves, past quarters' },
-];
-
-export const EXCEPTIONS =
-  'Real things keep their own colours: crops are a dull green, lit windows a pale yellow, and soil brown. They say nothing about the network.';
-
-export const DECISIONS: { title: string; text: string }[] = [
+],
+  exceptions: 'Real things keep their own colours: crops are a dull green, lit windows a pale yellow, and soil brown. They say nothing about the network.',
+  decisions: [
   {
     title: 'Warm is orange, not green',
     text: 'The original demo drew warm pipes in green. Green usually means “fine”, so the heat was hard to see. Blue to orange is easier to read, also for people who confuse red and green.',
@@ -43,24 +51,49 @@ export const DECISIONS: { title: string; text: string }[] = [
     title: 'Red for warnings',
     text: 'Warnings used to be amber, which is too close to orange. Red leaves orange for heat alone.',
   },
-];
+],
+};
+
+const zh: DesignRulesCopy = {
+  intro: '每种颜色只管一件事，并且总是配上固定的形状、图标或文字。不会只靠颜色传达信息。',
+  colours: '颜色和形状',
+  why: '为什么这样设计',
+  rules: [
+    { id: 'temperature', colour: '蓝到橙', means: '温度，从冷到热', shape: '管道，以及隧道温度的读数' },
+    { id: 'heat', colour: '橙色', means: '热量正在送达，或已经存下', shape: '从地面升起的光；储热罐里装满的部分' },
+    { id: 'white', colour: '白色', means: '已选中，或已打开', shape: '目标、建筑或卡片外的静止描边；打开的开关' },
+    { id: 'flow', colour: '白色光带', means: '热量流动的方向', shape: '只在管道和竖井里移动' },
+    { id: 'good', colour: '绿色', means: '状态良好', shape: '乘客舒适度达到 50% 或以上' },
+    { id: 'alert', colour: '红色', means: '需要处理', shape: '总是带警告图标和文字，只出现在面板里' },
+    { id: 'plain', colour: '灰蓝', means: '背景，或不带好坏判断的读数', shape: '城市、能源储备、过去的季度' },
+  ],
+  exceptions: '实物保留自己的颜色：作物是暗绿色，亮灯的窗户是淡黄色，土壤是棕色。它们不表示热网的状态。',
+  decisions: [
+    { title: '热用橙色，不用绿色', text: '原始演示用绿色画较热的管道。绿色通常表示“正常”，所以很难看出热量。蓝到橙更好懂，红绿色弱的人也更容易分清。' },
+    { title: '用白色描边，不用整块填充', text: '以前选中的目标是一整块白色，是画面里最亮的地方，会把视线从模型上拉走。现在目标和建筑用同一种选中方式。' },
+    { title: '用升起的光，不用圆圈', text: '以前用白色圆圈表示热量送到哪里。它看起来不像热，也容易被当成选中状态。' },
+    { title: '警告用红色', text: '以前警告是琥珀色，和橙色太接近。改成红色后，橙色只表示热。' },
+  ],
+};
+
+export const DESIGN_RULES = { en, zh };
 
 export function rulesAsMarkdown() {
   return [
     '<!-- Generated from src/content/designRules.ts by `npx vitest run -u`. Edit that file instead. -->',
     '# Colour and shape rules',
     '',
-    INTRO,
+    en.intro,
     '',
     '| Colour | Means | Where, and in what shape |',
     '| --- | --- | --- |',
-    ...RULES.map((r) => `| ${r.colour} | ${r.means} | ${r.shape} |`),
+    ...en.rules.map((r) => `| ${r.colour} | ${r.means} | ${r.shape} |`),
     '',
-    EXCEPTIONS,
+    en.exceptions,
     '',
     '## Why',
     '',
-    ...DECISIONS.flatMap((d) => [`**${d.title}.** ${d.text}`, '']),
+    ...en.decisions.flatMap((d) => [`**${d.title}.** ${d.text}`, '']),
     'Colour values live in `src/ui/tokens.ts` and `src/ui/tokens.css`.',
     '',
   ].join('\n');

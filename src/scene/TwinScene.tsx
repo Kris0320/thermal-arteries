@@ -22,6 +22,7 @@ import {
   Vector3,
   type Texture,
 } from 'three';
+import { useCopy } from '../i18n';
 import { useTwin, type AssetId } from '../state/twinStore';
 import { selectHeatDestination } from '../state/selectors';
 import {
@@ -252,10 +253,10 @@ function LayerClock({ expanded, instant }: { expanded: boolean; instant: boolean
   return null;
 }
 
-const LAYER_NAMES: { name: LayerName; y: number; title: string; note: string }[] = [
-  { name: 'surface', y: STREET_Y - 0.6, title: 'Surface', note: 'Uses the heat' },
-  { name: 'tunnels', y: FLOOR_Y, title: 'Tunnels', note: 'Collects the heat' },
-  { name: 'store', y: FLOOR_Y - 0.14, title: 'Heat store', note: 'Keeps the heat' },
+const LAYER_NAMES: { name: LayerName; y: number }[] = [
+  { name: 'surface', y: STREET_Y - 0.6 },
+  { name: 'tunnels', y: FLOOR_Y },
+  { name: 'store', y: FLOOR_Y - 0.14 },
 ];
 
 /** Still cue (reduced motion, or inert): a static collar at the edge midpoint marking the route,
@@ -284,6 +285,7 @@ export function TwinScene({
   reducedMotion: boolean;
   interactive: boolean;
 }) {
+  const t = useCopy();
   const ambientTempC = useTwin((s) => s.ambientTempC);
   const farms = useTwin((s) => s.farms);
   const heatBatteryChargePct = useTwin((s) => s.heatBatteryChargePct);
@@ -330,37 +332,37 @@ export function TwinScene({
   );
 
   const paused = destination === 'paused';
-  const OFF = 'Autopilot is off, so no heat is being moved.';
+  const c = t.places;
   const labels: LabelEntry[] = [
     ...FARM_ANCHORS.map((a, i): LabelEntry => {
       const temp = `${(farms[i]?.tempC ?? 0).toFixed(1)}°C`;
       return {
-        id: a.id, name: `Farm ${i + 1}`, value: temp,
+        id: a.id, name: c.farm(i + 1), value: temp,
         card: {
-          rows: [['Temperature', temp], ['Heat supply', `${Math.round(farms[i]?.heatSupplyPct ?? 0)}%`]],
-          note: paused ? OFF : destination === 'farms'
-            ? 'Heat is coming up the shaft from the tunnels. The crops grow taller as supply rises.'
-            : 'Cooling a little each quarter, because heat is going elsewhere.',
+          rows: [[c.temperature, temp], [c.supply, `${Math.round(farms[i]?.heatSupplyPct ?? 0)}%`]],
+          note: paused ? c.off : destination === 'farms'
+            ? c.farmOn
+            : c.farmIdle,
         },
       };
     }),
     {
-      id: 'heat-battery', name: 'Heat battery', value: `${Math.round(heatBatteryChargePct)}%`,
+      id: 'heat-battery', name: c.battery, value: `${Math.round(heatBatteryChargePct)}%`,
       card: {
-        rows: [['Charge', `${Math.round(heatBatteryChargePct)}%`]],
-        note: paused ? OFF : destination === 'battery'
-          ? 'Taking heat from the tunnels. The lit part of the pipe loop shows how full it is.'
-          : 'Holding its charge. It fills when the goal is “Cool the trains”.',
+        rows: [[c.charge, `${Math.round(heatBatteryChargePct)}%`]],
+        note: paused ? c.off : destination === 'battery'
+          ? c.batteryOn
+          : c.batteryIdle,
       },
     },
     {
-      id: 'estate', name: 'Housing estate',
+      id: 'estate', name: c.estate,
       value: `${estateFeedCurrentTempC.toFixed(1)}°C → ${Math.round(estateFeedTargetTempC)}°C`,
       card: {
-        rows: [['Heat now', `${estateFeedCurrentTempC.toFixed(1)}°C`], ['Target', `${Math.round(estateFeedTargetTempC)}°C`]],
-        note: paused ? OFF : destination === 'estate'
-          ? 'Taking heat from the tunnels, and closing the gap to the target each quarter.'
-          : 'Waiting for heat. Choose “Heat homes” to close the gap each quarter.',
+        rows: [[c.heatNow, `${estateFeedCurrentTempC.toFixed(1)}°C`], [c.target, `${Math.round(estateFeedTargetTempC)}°C`]],
+        note: paused ? c.off : destination === 'estate'
+          ? c.estateOn
+          : c.estateIdle,
       },
     },
   ];
@@ -445,7 +447,7 @@ export function TwinScene({
       {LAYER_NAMES.map((l) => (
         <Layer key={l.name} name={l.name}>
           <Html position={[BLOCK.x0, l.y, BLOCK.z0]} zIndexRange={[10, 0]} pointerEvents="none">
-            <div className="layer-name" data-open={expanded || undefined}><strong>{l.title}</strong><span>{l.note}</span></div>
+            <div className="layer-name" data-open={expanded || undefined}><strong>{t.scene.layers[l.name][0]}</strong><span>{t.scene.layers[l.name][1]}</span></div>
           </Html>
         </Layer>
       ))}

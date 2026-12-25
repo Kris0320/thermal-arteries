@@ -1,4 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
+import { useCopy, useLang } from './i18n';
 import { SceneBoundary } from './ui/SceneBoundary';
 import { AssetDock, Directives, EstateFeed, Metrics, OperationalHistory, TopBar, ViewControls } from './panels';
 
@@ -28,6 +29,12 @@ function useInsets() {
 /** The model fills the window; everything else floats over it. */
 export default function App() {
   const insets = useInsets();
+  const t = useCopy();
+  const lang = useLang((s) => s.lang);
+  useEffect(() => {
+    document.documentElement.lang = lang === 'zh' ? 'zh-CN' : 'en';
+    document.title = t.title;
+  }, [lang, t]);
   const [expanded, setExpanded] = useState(false);
   const [ready, setReady] = useState(false);
   const onReady = useCallback(() => setReady(true), []);
@@ -38,12 +45,12 @@ export default function App() {
         <Metrics />
         <OperationalHistory />
       </div>
-      <main className="scene" aria-label="3D model of the heat network" data-ready={ready || undefined}>
+      <main className="scene" aria-label={t.scene.label} data-ready={ready || undefined}>
         <SceneBoundary>
           <Suspense fallback={null}>
             <TwinCanvas expanded={expanded} insets={insets} onReady={onReady} />
           </Suspense>
-          {!ready && <p className="scene__loading" role="status">Loading the 3D model</p>}
+          {!ready && <p className="scene__loading" role="status">{t.scene.loading}</p>}
         </SceneBoundary>
       </main>
       <div className="side side--right">

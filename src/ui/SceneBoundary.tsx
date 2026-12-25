@@ -11,6 +11,7 @@
 // lifecycle/effect commits — which is where three.js raises a failed context.
 // A context LOST later (a `webglcontextlost` event) is not a thrown error and
 // is not covered here; that belongs to the scene workstream.
+import { useCopy } from '../i18n';
 import { Component, type ErrorInfo, type ReactNode } from 'react';
 
 /** Factual capability probe, used only to word the fallback correctly. */
@@ -24,17 +25,18 @@ function webglAvailable(): boolean {
 }
 
 function SceneFallback({ onRetry }: { onRetry: () => void }) {
+  const t = useCopy();
   const noWebgl = !webglAvailable();
   return (
     <div className="scene-fallback" role="status">
-      <p className="scene-fallback__title">The 3D model could not load</p>
+      <p className="scene-fallback__title">{t.scene.failed}</p>
       <p className="scene-fallback__reason">
         {noWebgl
-          ? 'This browser has 3D graphics (WebGL) turned off or unavailable.'
-          : 'Something went wrong while starting it.'}
+          ? t.scene.noWebgl
+          : t.scene.broke}
       </p>
-      <p className="scene-fallback__note">The rest of the dashboard still works.</p>
-      <button type="button" className="btn" onClick={onRetry}>Try again</button>
+      <p className="scene-fallback__note">{t.scene.rest}</p>
+      <button type="button" className="btn" onClick={onRetry}>{t.scene.retry}</button>
     </div>
   );
 }

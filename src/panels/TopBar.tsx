@@ -1,14 +1,16 @@
 import { useEffect, useState } from 'react';
 import { ChevronRight, Info, Palette, Pause, Play, RotateCcw, X } from 'lucide-react';
+import { useCopy, useLang } from '../i18n';
 import { useTwin } from '../state/twinStore';
 import { DesignRules } from './DesignRules';
-import { SEASON_LABELS, seasonForQuarter, selectSeason } from '../state/selectors';
+import { seasonForQuarter, selectSeason } from '../state/selectors';
 
 const QUARTERS = [1, 2, 3, 4] as const;
 /** The source demo runs at about eight seconds a quarter. */
 const QUARTER_MS = 8000;
 
 function Timeline() {
+  const t = useCopy();
   const year = useTwin((s) => s.fiscalYear);
   const quarter = useTwin((s) => s.quarter);
   const season = useTwin(selectSeason);
@@ -23,18 +25,18 @@ function Timeline() {
   }, [playing, year, quarter, advance]);
 
   return (
-    <section className="time panel" aria-label="Timeline">
+    <section className="time panel" aria-label={t.time.label}>
       <button
         type="button"
         className="time__play"
         onClick={() => setPlaying((p) => !p)}
-        aria-label={playing ? 'Pause simulation' : 'Play simulation'}
+        aria-label={playing ? t.time.pause : t.time.play}
       >
         {playing ? <Pause size={18} fill="currentColor" /> : <Play size={18} fill="currentColor" />}
       </button>
       <div className="time__now" aria-live="polite">
-        <strong>Year {year}</strong>
-        <span>{SEASON_LABELS[season]}</span>
+        <strong>{t.time.year(year)}</strong>
+        <span>{t.seasons[season]}</span>
       </div>
       <ol className="time__track">
         {QUARTERS.map((q) => (
@@ -48,50 +50,44 @@ function Timeline() {
                 <i key={`${year}-${q}-${playing}`} className={playing ? 'is-playing' : ''} style={{ animationDuration: `${QUARTER_MS}ms` }} />
               )}
             </span>
-            Q{q} <em>{SEASON_LABELS[seasonForQuarter(q)]}</em>
+            Q{q} <em>{t.seasons[seasonForQuarter(q)]}</em>
           </li>
         ))}
       </ol>
       <button type="button" className="btn" onClick={advance}>
-        Next quarter <ChevronRight size={16} />
+        {t.time.next} <ChevronRight size={16} />
       </button>
     </section>
   );
 }
 
 function About({ onClose }: { onClose: () => void }) {
+  const t = useCopy();
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [onClose]);
   return (
-    <div className="about panel" role="dialog" aria-label="About this prototype">
-      <button type="button" className="icon-btn about__close" onClick={onClose} aria-label="Close" autoFocus>
+    <div className="about panel" role="dialog" aria-label={t.about.title}>
+      <button type="button" className="icon-btn about__close" onClick={onClose} aria-label={t.close} autoFocus>
         <X size={18} />
       </button>
-      <h2>About this prototype</h2>
-      <p>
-        The London Underground gives off heat all year. Thermal Arteries imagines an operator who can store that heat,
-        or send it to farms and homes.
-      </p>
-      <p>
-        This is a speculative student project from the Royal College of Art. It is not made by or connected with
-        Transport for London.
-      </p>
+      <h2>{t.about.title}</h2>
+      {t.about.paragraphs.map((p) => <p key={p}>{p}</p>)}
       <ul>
-        <li>All figures are simulated. Only one network temperature is modelled; the differences between pipes are illustrative.</li>
-        <li>The surrounding buildings, the main road and most trees are real, looking north-west from Bermondsey, from <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap</a>. Heights missing there, and all tree sizes, are estimated.</li>
-        <li>On the cut block, the farms, estate, terraced houses and two side lanes are drawn for this prototype. The tunnels, heat network and heat battery are fictional, and the ground layers are approximate.</li>
-        <li>Closed, everything shares one scale. Opening the layers enlarges the gaps between them, and moves the heat battery to its own level.</li>
-        <li>In the original demo, the Revenue goal does not say where heat goes. Sending it to the farms is our reading.</li>
-        <li>Turning autopilot off is an addition made for this prototype.</li>
+        <li>{t.about.figures}</li>
+        <li>{t.about.source[0]}<a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">{t.about.source[1]}</a>{t.about.source[2]}</li>
+        {t.about.notes.map((n) => <li key={n}>{n}</li>)}
       </ul>
     </div>
   );
 }
 
 export function TopBar() {
+  const t = useCopy();
+  const lang = useLang((s) => s.lang);
+  const setLang = useLang((s) => s.setLang);
   const reset = useTwin((s) => s.reset);
   const [about, setAbout] = useState(false);
   const [rules, setRules] = useState(false);
@@ -100,19 +96,23 @@ export function TopBar() {
       <div className="brand">
         <h1>Thermal Arteries</h1>
         <p>
-          Underground heat network, London
+          {t.tagline}
         </p>
       </div>
       <Timeline />
       <div className="top__actions">
-        <button type="button" className="icon-btn btn--float" onClick={reset} aria-label="Start again" title="Start again">
+        {/* Named in the language it leads to, so its reader can find it. */}
+        <button type="button" className="btn btn--float" lang={lang === 'en' ? 'zh-CN' : 'en'} title={t.switchLanguage} onClick={() => setLang(lang === 'en' ? 'zh' : 'en')}>
+          {lang === 'en' ? '中文' : 'EN'}
+        </button>
+        <button type="button" className="icon-btn btn--float" onClick={reset} aria-label={t.actions.reset} title={t.actions.reset}>
           <RotateCcw size={16} />
         </button>
         <button type="button" className="btn btn--float" aria-haspopup="dialog" onClick={() => { setAbout(false); setRules(true); }}>
-          <Palette size={16} /> Design rules
+          <Palette size={16} /> {t.actions.rules}
         </button>
-        <button type="button" className="btn btn--float" onClick={() => setAbout((a) => !a)} aria-expanded={about}>
-          <Info size={16} /> About
+        <button type="button" className="btn btn--float btn--about" onClick={() => setAbout((a) => !a)} aria-expanded={about} aria-label={t.actions.about} title={t.actions.about}>
+          <Info size={16} /> <span>{t.actions.about}</span>
         </button>
         <DesignRules open={rules} onClose={() => setRules(false)} />
         {about && <About onClose={() => setAbout(false)} />}

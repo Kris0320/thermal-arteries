@@ -1,18 +1,19 @@
 import { useRef, type KeyboardEvent } from 'react';
 import { Building2, Check, PoundSterling, Sprout, Users } from 'lucide-react';
+import { useCopy } from '../i18n';
 import { useTwin, type OperatingDirective } from '../state/twinStore';
 import { destinationForDirective, selectDirectiveActive, selectHeatDestination } from '../state/selectors';
 import { Panel } from '../ui/primitives';
-import { DESTINATION_LABELS, DESTINATION_NOTES } from './labels';
 
-const OPTIONS: { value: OperatingDirective; name: string; icon: typeof Users }[] = [
-  { value: 'passenger_priority', name: 'Cool the trains', icon: Users },
-  { value: 'farm_supply', name: 'Grow food', icon: Sprout },
-  { value: 'housing_supply', name: 'Heat homes', icon: Building2 },
-  { value: 'revenue_priority', name: 'Earn revenue', icon: PoundSterling },
+const OPTIONS: { value: OperatingDirective; icon: typeof Users }[] = [
+  { value: 'passenger_priority', icon: Users },
+  { value: 'farm_supply', icon: Sprout },
+  { value: 'housing_supply', icon: Building2 },
+  { value: 'revenue_priority', icon: PoundSterling },
 ];
 
 export function Directives() {
+  const t = useCopy();
   const directive = useTwin((s) => s.directive);
   const ato = useTwin((s) => s.atoEnabled);
   const active = useTwin(selectDirectiveActive);
@@ -33,8 +34,8 @@ export function Directives() {
   };
 
   return (
-    <Panel title="Where should the heat go?">
-      <div className="goals" role="radiogroup" aria-label="Operating goal" data-held={!active || undefined}>
+    <Panel title={t.goals.title}>
+      <div className="goals" role="radiogroup" aria-label={t.goals.label} data-held={!active || undefined}>
         {OPTIONS.map((o, i) => {
           const on = o.value === directive;
           return (
@@ -51,8 +52,8 @@ export function Directives() {
             >
               <span className="goal__icon"><o.icon size={19} /></span>
               <span>
-                <strong>{o.name}</strong>
-                <small>{DESTINATION_LABELS[destinationForDirective(o.value)]}</small>
+                <strong>{t.goals.names[o.value]}</strong>
+                <small>{t.goals.to[destinationForDirective(o.value)]}</small>
               </span>
               <Check className="goal__check" size={18} aria-hidden="true" />
             </button>
@@ -60,10 +61,10 @@ export function Directives() {
         })}
       </div>
       <button type="button" role="switch" aria-checked={ato} className="switch" onClick={toggleAto}>
-        <span>Autopilot</span>
+        <span>{t.goals.autopilot}</span>
         <i aria-hidden="true" />
       </button>
-      <p className="note" aria-live="polite">{DESTINATION_NOTES[destination].map((part, i) => typeof part === 'string' ? part : (
+      <p className="note" aria-live="polite">{t.goals.now[destination].map((part, i) => typeof part === 'string' ? part : (
         <button key={i} type="button" className="place" aria-pressed={selected === part.id} onClick={() => select(selected === part.id ? null : part.id)}>{part.name}</button>
       ))}</p>
     </Panel>

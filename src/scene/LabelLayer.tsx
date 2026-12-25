@@ -343,6 +343,7 @@ export function LabelLayer({
     l.placements = layoutLabels(l.inputs, width, height, l.placements, insetX, [
       projectBox(TUNNELS.clone().translate(_v.set(0, lift('tunnels'), 0)), camera, width, height),
       { x0: 0, y0: 0, x1: width, y1: insetX ? 88 : 0 }, // the top bar
+      { x0: 0, y0: height - (insetX ? 60 : 0), x1: width, y1: height }, // the tools along the bottom
     ]);
     draw();
   });

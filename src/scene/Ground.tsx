@@ -6,13 +6,14 @@
 // Buildings and roads: (c) OpenStreetMap contributors, ODbL. Built into
 // assets/city.bin by scripts/build-city.py.
 import { useFrame, useLoader } from '@react-three/fiber';
-import { useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import {
   BackSide, BufferGeometry, CanvasTexture, DoubleSide, FileLoader, Float32BufferAttribute,
   ShaderMaterial, ShapeUtils, SRGBColorSpace, Vector2,
   MeshLambertMaterial, type MeshStandardMaterial,
   type Group, type Mesh, type MeshBasicMaterial,
 } from 'three';
+import { useCopy } from '../i18n';
 import { ARTERY_X1, ARTERY_Z, BLOCK, CROSS_X, FLOOR_Y, STREET_Y, UNIT_M, rowY } from './network';
 import { layers, lift } from './layers';
 import { cityTrees } from './Street';
@@ -338,7 +339,8 @@ const plateMaterial = () => new ShaderMaterial({
 
 /** Depth scale and layer names, printed on the cut face. */
 function useRulerTexture() {
-  return useMemo(() => {
+  const { clay } = useCopy().scene;
+  const ruler = useMemo(() => {
     const c = document.createElement('canvas');
     const px = 150; // per unit
     const H = 40 / UNIT_M;
@@ -357,16 +359,18 @@ function useRulerTexture() {
     g.lineTo(x, y(32));
     for (let m = 0; m <= 32; m += 2) { g.moveTo(x, y(m)); g.lineTo(x - (m % 10 ? 7 : 14), y(m)); }
     g.stroke();
-    g.font = '650 32px "Hanken Grotesk Variable", Helvetica, sans-serif';
+    g.font = '650 32px "Hanken Grotesk Variable", "PingFang SC", "Microsoft YaHei", sans-serif';
     [10, 20, 30].forEach((m) => g.fillText(`${m} m`, x - 20, y(m)));
-    g.font = '550 28px "Hanken Grotesk Variable", Helvetica, sans-serif';
+    g.font = '550 28px "Hanken Grotesk Variable", "PingFang SC", "Microsoft YaHei", sans-serif';
     g.fillStyle = 'rgba(190,210,228,0.8)';
-    g.fillText('London Clay', x - 20, y(14.5)); // the gravel above it is hidden by the slab's edge
+    g.fillText(clay, x - 20, y(14.5)); // the gravel above it is hidden by the slab's edge
     const t = new CanvasTexture(c);
     t.colorSpace = SRGBColorSpace;
     t.anisotropy = 8;
     return { texture: t, w: 2.4, h: H };
-  }, []);
+  }, [clay]);
+  useEffect(() => () => ruler.texture.dispose(), [ruler]);
+  return ruler;
 }
 
 const EDGE = '#A9BACB';

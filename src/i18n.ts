@@ -1,0 +1,253 @@
+// ── Interface wording, English and Chinese ────────────────────────────────
+// Everything a visitor reads lives here or in content/designRules.ts. The
+// Chinese copy has the type of the English one, so a missing line will not
+// compile. Language is a view setting: it never touches TwinState.
+import { create } from 'zustand';
+import type { AssetId, HeatDestination, OperatingDirective, OperationalStatus, Quarter, Season } from './state/twinStore';
+import type { LayerName } from './scene/layers';
+import type { ChangeId } from './panels/quarterLog';
+
+export type Lang = 'en' | 'zh';
+
+/** A place named in a sentence: pressing it picks it out on the model. */
+export interface Place { id: AssetId; name: string }
+
+const en = {
+  title: 'Thermal Arteries — Digital Twin',
+  tagline: 'Underground heat network, London',
+  close: 'Close',
+  switchLanguage: 'Show this page in Chinese',
+  seasons: { winter: 'Winter', spring: 'Spring', summer: 'Summer', autumn: 'Autumn' } as Record<Season, string>,
+  time: {
+    label: 'Timeline',
+    play: 'Play simulation',
+    pause: 'Pause simulation',
+    year: (n: number) => `Year ${n}`,
+    next: 'Next quarter',
+  },
+  actions: { reset: 'Start again', rules: 'Design rules', about: 'About' },
+  about: {
+    title: 'About this prototype',
+    paragraphs: [
+      'The London Underground gives off heat all year. Thermal Arteries imagines an operator who can store that heat, or send it to farms and homes.',
+      'This is a speculative student project from the Royal College of Art. It is not made by or connected with Transport for London.',
+    ],
+    /** Three parts: before the link, its text, after it. */
+    source: ['The surrounding buildings, the main road and most trees are real, looking north-west from Bermondsey, from ', 'OpenStreetMap', '. Heights missing there, and all tree sizes, are estimated.'],
+    figures: 'All figures are simulated. Only one network temperature is modelled; the differences between pipes are illustrative.',
+    notes: [
+      'On the cut block, the farms, estate, terraced houses and two side lanes are drawn for this prototype. The tunnels, heat network and heat battery are fictional, and the ground layers are approximate.',
+      'Closed, everything shares one scale. Opening the layers enlarges the gaps between them, and moves the heat battery to its own level.',
+      'In the original demo, the Revenue goal does not say where heat goes. Sending it to the farms is our reading.',
+      'Turning autopilot off is an addition made for this prototype.',
+    ],
+  },
+  metrics: {
+    title: 'Network now',
+    revenue: 'Revenue',
+    temperature: 'Tunnel temperature',
+    comfort: 'Passenger comfort',
+    reserves: 'Energy reserves',
+    shedding: 'Load shedding: reserves are too low',
+    degrees: (n: string) => `${n} degrees Celsius`,
+    percent: (n: number) => `${n} percent`,
+  },
+  history: {
+    title: 'Past quarters',
+    empty: 'Nothing recorded yet.',
+    period: (year: number, q: Quarter, season: string) => `Y${year} Q${q} · ${season}`,
+    /** The contract's status names are operator jargon; visitors read these. */
+    status: { subsurface_stabilisation: 'Heat stored underground', surface_extraction: 'Heat sent to the surface', manual_hold: 'On hold' } as Record<OperationalStatus, string>,
+    moved: { tunnels: 'Tunnels', battery: 'Battery', farms: 'Farm supply', homes: 'Homes' } as Record<ChangeId, string>,
+  },
+  goals: {
+    title: 'Where should the heat go?',
+    label: 'Operating goal',
+    names: { passenger_priority: 'Cool the trains', farm_supply: 'Grow food', housing_supply: 'Heat homes', revenue_priority: 'Earn revenue' } as Record<OperatingDirective, string>,
+    to: { battery: 'Heat battery', farms: 'Vertical farms', estate: 'Housing estate', paused: 'Nowhere, on hold' } as Record<HeatDestination, string>,
+    autopilot: 'Autopilot',
+    now: {
+      battery: ['Heat is going into the ', { id: 'heat-battery', name: 'heat battery' }, ', which cools the tunnels.'],
+      farms: ['Heat is going up the shafts to ', { id: 'farm-1', name: 'Farm 1' }, ', ', { id: 'farm-2', name: 'Farm 2' }, ' and ', { id: 'farm-3', name: 'Farm 3' }, '.'],
+      estate: ['Heat is going to the ', { id: 'estate', name: 'housing estate' }, '.'],
+      paused: ['Autopilot is off, so no heat is being moved.'],
+    } as Record<HeatDestination, (string | Place)[]>,
+  },
+  target: {
+    title: 'Housing heat target',
+    lower: 'Lower target by 1 degree',
+    raise: 'Raise target by 1 degree',
+    note: (now: string) => `Now ${now}°C. A new target moves it part of the way; sending heat to homes closes the gap.`,
+  },
+  dock: {
+    open: 'Open the layers',
+    close: 'Close the layers',
+    scale: 'Pipe temperature',
+    cooler: 'Cooler',
+    warmer: 'Warmer',
+    enlarged: 'Spacing enlarged, not to scale',
+    label: 'Heat destinations',
+    receiving: 'Receiving heat',
+    charged: 'charged',
+    supply: (n: number) => `${n}% heat supply`,
+    target: (n: number) => `target ${n}°C`,
+  },
+  view: { label: 'View', in: 'Zoom in', out: 'Zoom out', home: 'Back to the full view' },
+  scene: {
+    label: '3D model of the heat network',
+    loading: 'Loading the 3D model',
+    failed: 'The 3D model could not load',
+    noWebgl: 'This browser has 3D graphics (WebGL) turned off or unavailable.',
+    broke: 'Something went wrong while starting it.',
+    rest: 'The rest of the dashboard still works.',
+    retry: 'Try again',
+    clay: 'London Clay',
+    layers: {
+      surface: ['Surface', 'Uses the heat'],
+      tunnels: ['Tunnels', 'Collects the heat'],
+      store: ['Heat store', 'Keeps the heat'],
+    } as Record<LayerName, [string, string]>,
+  },
+  places: {
+    farm: (n: number) => `Farm ${n}`,
+    battery: 'Heat battery',
+    estate: 'Housing estate',
+    temperature: 'Temperature',
+    supply: 'Heat supply',
+    charge: 'Charge',
+    heatNow: 'Heat now',
+    target: 'Target',
+    off: 'Autopilot is off, so no heat is being moved.',
+    farmOn: 'Heat is coming up the shaft from the tunnels. The crops grow taller as supply rises.',
+    farmIdle: 'Cooling a little each quarter, because heat is going elsewhere.',
+    batteryOn: 'Taking heat from the tunnels. The lit part of the pipe loop shows how full it is.',
+    batteryIdle: 'Holding its charge. It fills when the goal is “Cool the trains”.',
+    estateOn: 'Taking heat from the tunnels, and closing the gap to the target each quarter.',
+    estateIdle: 'Waiting for heat. Choose “Heat homes” to close the gap each quarter.',
+  },
+};
+
+export type Copy = typeof en;
+
+const zh: Copy = {
+  title: 'Thermal Arteries 热动脉 — 数字孪生',
+  tagline: '热动脉 · 伦敦地下热网',
+  close: '关闭',
+  switchLanguage: '切换到英文',
+  seasons: { winter: '冬季', spring: '春季', summer: '夏季', autumn: '秋季' },
+  time: { label: '时间', play: '播放模拟', pause: '暂停模拟', year: (n) => `第 ${n} 年`, next: '下一季度' },
+  actions: { reset: '重新开始', rules: '设计规则', about: '关于' },
+  about: {
+    title: '关于这个原型',
+    paragraphs: [
+      '伦敦地铁全年都在散热。Thermal Arteries 设想有一位运营人员，可以把这些热量储存起来，或者送到农场和住宅。',
+      '这是英国皇家艺术学院的一个思辨性学生项目，不是伦敦交通局的作品，也与其没有关联。',
+    ],
+    source: ['周围的建筑、主路和大部分树木来自真实地图，视角是从柏蒙西望向西北，数据来自 ', 'OpenStreetMap', '。地图里缺少的建筑高度和所有树木的大小是估计的。'],
+    figures: '所有数字都是模拟的。模型里只有一个整体温度，管道之间的差别只作示意。',
+    notes: [
+      '切开的地块上，农场、住宅区、联排房屋和两条小路是为这个原型画的。隧道、热网和储热罐是虚构的，地层只是大致示意。',
+      '合上时，所有东西是同一个比例。展开分层会拉大层与层之间的距离，并把储热罐移到单独一层。',
+      '原始演示没有说明“增加收入”时热量去哪里。送往农场是我们的理解。',
+      '关闭自动调度是这个原型新加的功能。',
+    ],
+  },
+  metrics: {
+    title: '当前状态',
+    revenue: '收入',
+    temperature: '隧道温度',
+    comfort: '乘客舒适度',
+    reserves: '能源储备',
+    shedding: '正在限电：能源储备过低',
+    degrees: (n) => `${n} 摄氏度`,
+    percent: (n) => `百分之 ${n}`,
+  },
+  history: {
+    title: '过去的季度',
+    empty: '还没有记录。',
+    period: (year, q, season) => `第 ${year} 年 Q${q} · ${season}`,
+    status: { subsurface_stabilisation: '热量存入地下', surface_extraction: '热量送往地面', manual_hold: '已暂停' },
+    moved: { tunnels: '隧道', battery: '储热罐', farms: '农场供热', homes: '住宅' },
+  },
+  goals: {
+    title: '热量送到哪里？',
+    label: '运行目标',
+    names: { passenger_priority: '给列车降温', farm_supply: '种植作物', housing_supply: '给住宅供暖', revenue_priority: '增加收入' },
+    to: { battery: '储热罐', farms: '垂直农场', estate: '住宅区', paused: '已暂停' },
+    autopilot: '自动调度',
+    now: {
+      battery: ['热量正在存入', { id: 'heat-battery', name: '储热罐' }, '，隧道会随之降温。'],
+      farms: ['热量正沿竖井送往', { id: 'farm-1', name: '农场 1' }, '、', { id: 'farm-2', name: '农场 2' }, '和', { id: 'farm-3', name: '农场 3' }, '。'],
+      estate: ['热量正在送往', { id: 'estate', name: '住宅区' }, '。'],
+      paused: ['自动调度已关闭，现在没有输送热量。'],
+    },
+  },
+  target: {
+    title: '住宅供暖目标',
+    lower: '目标降低 1 度',
+    raise: '目标提高 1 度',
+    note: (now) => `现在 ${now}°C。调整目标后，温度会先接近一部分；把热量送到住宅，才能补上剩下的差距。`,
+  },
+  dock: {
+    open: '展开分层',
+    close: '合上分层',
+    scale: '管道温度',
+    cooler: '较冷',
+    warmer: '较热',
+    enlarged: '层间距已放大，不按比例',
+    label: '热量去向',
+    receiving: '正在接收热量',
+    charged: '已储存',
+    supply: (n) => `供热 ${n}%`,
+    target: (n) => `目标 ${n}°C`,
+  },
+  view: { label: '视角', in: '放大', out: '缩小', home: '回到全景' },
+  scene: {
+    label: '热网的 3D 模型',
+    loading: '正在加载 3D 模型',
+    failed: '3D 模型没有加载成功',
+    noWebgl: '这个浏览器关闭了或不支持 3D 图形（WebGL）。',
+    broke: '启动时出了问题。',
+    rest: '页面的其他部分仍可使用。',
+    retry: '再试一次',
+    clay: '伦敦黏土',
+    layers: { surface: ['地面', '使用热量'], tunnels: ['隧道', '收集热量'], store: ['储热层', '储存热量'] },
+  },
+  places: {
+    farm: (n) => `农场 ${n}`,
+    battery: '储热罐',
+    estate: '住宅区',
+    temperature: '温度',
+    supply: '供热',
+    charge: '储热量',
+    heatNow: '当前温度',
+    target: '目标',
+    off: '自动调度已关闭，现在没有输送热量。',
+    farmOn: '热量正从隧道沿竖井送上来。供热越多，作物长得越高。',
+    farmIdle: '热量送往了别处，所以每个季度会降温一点。',
+    batteryOn: '正在吸收隧道的热量。管道亮起的部分表示存了多少。',
+    batteryIdle: '保持现有热量。目标选“给列车降温”时会继续存入。',
+    estateOn: '正在接收隧道的热量，每个季度都更接近目标。',
+    estateIdle: '正在等待热量。选择“给住宅供暖”，每个季度都会更接近目标。',
+  },
+};
+
+export const COPY: Record<Lang, Copy> = { en, zh };
+
+// ── The visitor's choice ──────────────────────────────────────────────────
+const KEY = 'thermal-arteries-lang';
+
+/** Storage can be blocked; the switch then works for this visit only. */
+function saved(): Lang {
+  try { return localStorage.getItem(KEY) === 'zh' ? 'zh' : 'en'; } catch { return 'en'; }
+}
+
+export const useLang = create<{ lang: Lang; setLang: (lang: Lang) => void }>((set) => ({
+  lang: saved(),
+  setLang: (lang) => {
+    try { localStorage.setItem(KEY, lang); } catch { /* this visit only */ }
+    set({ lang });
+  },
+}));
+
+export const useCopy = (): Copy => COPY[useLang((s) => s.lang)];

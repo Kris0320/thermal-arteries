@@ -1,5 +1,5 @@
 // ── Shared presentation pieces. No store access. ──────────────────────────
-import type { ReactNode } from 'react';
+import { useId, type ReactNode } from 'react';
 
 export type Tone = 'heat' | 'good' | 'alert' | 'plain';
 
@@ -14,7 +14,7 @@ export function Panel({
   className?: string;
   children: ReactNode;
 }) {
-  const id = `p-${title.toLowerCase().replace(/\W+/g, '-')}`;
+  const id = useId();
   return (
     <section className={`panel ${className}`} aria-labelledby={id}>
       <header className="panel__head">

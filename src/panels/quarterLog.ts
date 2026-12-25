@@ -4,19 +4,23 @@
 // written back. Quarters from before the visit have no such record.
 import { useTwin, type TwinState } from '../state/twinStore';
 
-const changes = new Map<string, string[]>();
+export type ChangeId = 'tunnels' | 'battery' | 'farms' | 'homes';
+/** `by` is ready to show: sign, number and unit read the same in any language. */
+export interface Change { what: ChangeId; by: string }
+
+const changes = new Map<string, Change[]>();
 const keyOf = (e: { fiscalYear: number; quarter: number }) => `${e.fiscalYear}-${e.quarter}`;
 
-export function describeChange(now: TwinState, was: TwinState): string[] {
-  const out: string[] = [];
-  const add = (name: string, by: number, unit: string, digits: number) => {
+export function describeChange(now: TwinState, was: TwinState): Change[] {
+  const out: Change[] = [];
+  const add = (what: ChangeId, by: number, unit: string, digits: number) => {
     const v = Math.abs(by).toFixed(digits);
-    if (Number(v) > 0) out.push(`${name} ${by > 0 ? '+' : '−'}${v}${unit}`);
+    if (Number(v) > 0) out.push({ what, by: `${by > 0 ? '+' : '−'}${v}${unit}` });
   };
-  add('Tunnels', now.ambientTempC - was.ambientTempC, '°C', 1);
-  add('Battery', now.heatBatteryChargePct - was.heatBatteryChargePct, '%', 0);
-  add('Farm supply', now.farms[0].heatSupplyPct - was.farms[0].heatSupplyPct, '%', 0);
-  add('Homes', now.estateFeedCurrentTempC - was.estateFeedCurrentTempC, '°C', 1);
+  add('tunnels', now.ambientTempC - was.ambientTempC, '°C', 1);
+  add('battery', now.heatBatteryChargePct - was.heatBatteryChargePct, '%', 0);
+  add('farms', now.farms[0].heatSupplyPct - was.farms[0].heatSupplyPct, '%', 0);
+  add('homes', now.estateFeedCurrentTempC - was.estateFeedCurrentTempC, '°C', 1);
   return out;
 }
 
