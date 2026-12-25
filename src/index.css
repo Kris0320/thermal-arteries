@@ -70,6 +70,18 @@ svg { flex: none; }
 .scene-fallback { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; text-align: center; }
 .scene-fallback__title { font-weight: 650; font-size: 16px; }
 
+/* Names of the opened layers, hung off the left edge of each plate. */
+.layer-name { position: relative; transform: translate(-100%, -10px); display: grid; padding-right: 40px; text-align: right; white-space: nowrap; opacity: 0; transition: opacity var(--dur) var(--ease); }
+.layer-name[data-open] { opacity: 1; transition-delay: 450ms; }
+.layer-name::after { content: ''; position: absolute; right: 4px; top: 10px; width: 28px; height: 1px; background: var(--rule-strong); }
+@media (max-width: 1199px) {
+  .layer-name { padding-right: 16px; }
+  .layer-name::after { width: 8px; }
+  .layer-name span { display: none; }
+}
+.layer-name strong { line-height: 20px; font-size: 15px; font-weight: 650; }
+.layer-name span { font-size: 12px; color: var(--ink-2); }
+
 /* ── Top bar ──────────────────────────────────────────────────────────────── */
 .brand h1 { font-size: 21px; font-weight: 700; letter-spacing: -0.02em; line-height: 1.15; }
 .brand p { color: var(--ink-2); font-size: 13px; }
@@ -154,7 +166,9 @@ svg { flex: none; }
 .stepper small { margin-left: 2px; font-size: 15px; font-weight: 500; }
 
 /* ── Dock ─────────────────────────────────────────────────────────────────── */
-.key { display: flex; align-items: center; justify-content: center; gap: 8px; width: fit-content; margin: 0 auto 10px; padding: 5px 12px; background: var(--panel); border-radius: 3px; font-size: 13px; color: var(--ink-2); }
+.dock__tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; margin-bottom: 10px; }
+.dock__tools .btn { height: 34px; }
+.key { display: flex; align-items: center; justify-content: center; gap: 8px; height: 34px; padding: 0 12px; background: var(--panel); border-radius: 3px; font-size: 13px; color: var(--ink-2); }
 .key span:first-child { margin-right: 4px; font-weight: 600; color: var(--ink); }
 .key i { width: 84px; height: 7px; border-radius: 4px; background: linear-gradient(90deg, var(--t-cool), var(--t-warm)); }
 .dock__row { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; padding: 6px; }

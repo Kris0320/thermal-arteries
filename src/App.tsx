@@ -28,6 +28,7 @@ function useInsets() {
 /** The model fills the window; everything else floats over it. */
 export default function App() {
   const insets = useInsets();
+  const [expanded, setExpanded] = useState(false);
   const [ready, setReady] = useState(false);
   const onReady = useCallback(() => setReady(true), []);
   return (
@@ -40,7 +41,7 @@ export default function App() {
       <main className="scene" aria-label="3D model of the heat network" data-ready={ready || undefined}>
         <SceneBoundary>
           <Suspense fallback={null}>
-            <TwinCanvas insets={insets} onReady={onReady} />
+            <TwinCanvas expanded={expanded} insets={insets} onReady={onReady} />
           </Suspense>
           {!ready && <p className="scene__loading" role="status">Loading the 3D model</p>}
         </SceneBoundary>
@@ -49,7 +50,7 @@ export default function App() {
         <Directives />
         <EstateFeed />
       </div>
-      <AssetDock />
+      <AssetDock expanded={expanded} onExpand={() => setExpanded((v) => !v)} />
       <a className="credit" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">
         © OpenStreetMap contributors
       </a>

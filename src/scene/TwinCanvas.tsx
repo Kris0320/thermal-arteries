@@ -9,11 +9,12 @@
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { OrbitControls, PerformanceMonitor } from '@react-three/drei';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { Box3, MathUtils, Vector3, type PerspectiveCamera } from 'three';
+import { Box3, MathUtils, Spherical, Vector3, type PerspectiveCamera } from 'three';
 import { SCENE_TOKENS } from '../ui/tokens';
 import { Bloom } from './Bloom';
 import { TwinScene } from './TwinScene';
-import { ARTERY_Z, BATTERY_X, ESTATE_X, STREET_Y } from './network';
+import { BLOCK, FLOOR_Y, STREET_Y } from './network';
+import { layers, lift } from './layers';
 
 const FOV = 36;
 
@@ -21,29 +22,23 @@ const FOV = 36;
 export interface Insets { x: number; top: number; bottom: number }
 const NO_INSETS: Insets = { x: 0, top: 0, bottom: 0 };
 
-/** Analytic bounds of the network (stable — no traversal, no first-frame pop). */
-const BOUNDS = new Box3(
-  new Vector3(BATTERY_X - 0.6, -0.7, ARTERY_Z[0] - 0.8),
-  new Vector3(ESTATE_X + 1.6, STREET_Y + 2.1, ARTERY_Z[2] + 0.4),
-);
-const CENTER = BOUNDS.getCenter(new Vector3());
-/** The eight corners, used for a TIGHT fit. A bounding-sphere fit badly
- *  over-estimates for geometry this elongated and leaves the twin small. */
-const CORNERS: Vector3[] = (() => {
-  const min = BOUNDS.min;
-  const max = BOUNDS.max;
-  const pts: Vector3[] = [];
-  for (const x of [min.x, max.x])
-    for (const y of [min.y, max.y])
-      for (const z of [min.z, max.z]) pts.push(new Vector3(x, y, z).sub(CENTER));
-  return pts;
-})();
-
-/** From the south-west, at about rooftop height: the ground is read as a
- *  section, and the real skyline stands on the horizon. */
-function orientationFor(_aspect: number) {
-  return { azimuth: -33, elevation: 11 };
+/** What must stay in frame, for a given opening of the block. */
+function boundsAt(open: number) {
+  return new Box3(
+    new Vector3(BLOCK.x0, FLOOR_Y + lift('store', open), BLOCK.z0),
+    new Vector3(BLOCK.x1, STREET_Y + 2.3, BLOCK.z1),
+  );
 }
+/** The eight corners round the centre, used for a TIGHT fit. A bounding-sphere
+ *  fit badly over-estimates for geometry this elongated. */
+function cornersOf(b: Box3, center: Vector3) {
+  return Array.from({ length: 8 }, (_, i) => new Vector3(i & 1 ? b.max.x : b.min.x, i & 2 ? b.max.y : b.min.y, i & 4 ? b.max.z : b.min.z).sub(center));
+}
+
+/** From the south-west. Closed, low enough to look in through the cut face with
+ *  the skyline behind; open, higher, so that each plate shows its top. */
+const AZIMUTH = -33;
+const elevationAt = (open: number) => 13 + 10 * open;
 
 const _right = new Vector3();
 const _up = new Vector3();
@@ -55,7 +50,7 @@ const WORLD_UP = new Vector3(0, 1, 0);
  * both frustum axes. Works identically at 0.93:1 and 1.64:1 — the framing is
  * derived from the geometry and the live aspect, never hardcoded.
  */
-function fitDistance(aspect: number, dir: Vector3) {
+function fitDistance(aspect: number, dir: Vector3, corners: Vector3[]) {
   const vFov = MathUtils.degToRad(FOV);
   const hFov = 2 * Math.atan(Math.tan(vFov / 2) * Math.max(0.0001, aspect));
   const tanV = Math.tan(vFov / 2);
@@ -66,7 +61,7 @@ function fitDistance(aspect: number, dir: Vector3) {
   _up.crossVectors(dir, _right).normalize();
 
   let dist = 0;
-  for (const c of CORNERS) {
+  for (const c of corners) {
     const x = Math.abs(c.dot(_right));
     const y = Math.abs(c.dot(_up));
     const d = c.dot(dir); // + = toward the camera
@@ -74,6 +69,9 @@ function fitDistance(aspect: number, dir: Vector3) {
   }
   return dist * 1.06; // ≈12–16px of visual safe padding
 }
+
+/** How far the view may tilt, in degrees from straight down. */
+const POLAR = [58, 86] as const;
 
 function directionFor(azimuthDeg: number, elevationDeg: number) {
   const az = MathUtils.degToRad(azimuthDeg);
@@ -84,10 +82,6 @@ function directionFor(azimuthDeg: number, elevationDeg: number) {
     Math.cos(el) * Math.cos(az),
   ).normalize();
 }
-
-/** Pure framing surface, exported so the fit can be verified directly against
- *  the shipped implementation (no duplicated maths in tests). */
-export const __framing = { FOV, BOUNDS, CENTER, CORNERS, fitDistance, orientationFor, directionFor };
 
 /** Must be rendered AFTER <OrbitControls>: refs attach in tree order, so any
  *  earlier and `controls.current` is still null here on mount, leaving the
@@ -104,41 +98,62 @@ function CameraRig({
   const camera = useThree((s) => s.camera) as PerspectiveCamera;
   const { width, height } = useThree((s) => s.size);
   const framed = useRef(false);
+  const seen = useRef(0);
+
+  // Fit to the part of the canvas the panels leave free, then widen the view so
+  // that part lands in the middle and the ground runs under the panels.
+  const freeW = Math.max(200, width - insets.x * 2);
+  const freeH = Math.max(200, height - insets.top - insets.bottom);
+  const fit = (open: number, dir: Vector3) => {
+    const b = boundsAt(open);
+    const center = b.getCenter(new Vector3());
+    return { center, dist: fitDistance(freeW / freeH, dir, cornersOf(b, center)) * (height / freeH) * 0.98 * (freeW < 640 ? 1 + 0.28 * open : 1) }; // narrow: room for the layer names
+  };
+  const limits = (dist: number) => {
+    if (!controls.current) return;
+    controls.current.minDistance = dist * 0.45;
+    controls.current.maxDistance = dist * 1.2;
+  };
 
   useLayoutEffect(() => {
-    // Fit to the part of the canvas the panels leave free, then widen the
-    // view so that part lands in the middle and the ground runs under them.
-    const freeW = Math.max(200, width - insets.x * 2);
-    const freeH = Math.max(200, height - insets.top - insets.bottom);
-    const aspect = freeW / freeH;
-
-    // First frame uses the aspect-appropriate orientation; later resizes keep
-    // whatever angle the operator has orbited to and only correct distance.
-    const dir = framed.current
-      ? camera.position.clone().sub(CENTER).normalize()
-      : (() => {
-          const { azimuth, elevation } = orientationFor(aspect);
-          return directionFor(azimuth, elevation);
-        })();
-
-    const dist = fitDistance(aspect, dir) * (height / freeH) * 0.9;
-    camera.position.copy(CENTER).addScaledVector(dir, dist);
+    // First frame uses the default angle; later resizes keep whatever angle the
+    // operator has orbited to and only correct distance.
+    const { center } = fit(layers.open, directionFor(AZIMUTH, elevationAt(layers.open)));
+    const dir = framed.current ? camera.position.clone().sub(center).normalize() : directionFor(AZIMUTH, elevationAt(layers.open));
+    const { dist } = fit(layers.open, dir);
+    camera.position.copy(center).addScaledVector(dir, dist);
     framed.current = true;
+    seen.current = layers.open;
     camera.fov = FOV;
     camera.near = 1;
     camera.far = 900;
-    camera.setViewOffset(width, height, 0, (insets.bottom - insets.top) / 2 - freeH * 0.045, width, height);
-    camera.lookAt(CENTER);
-
-    if (controls.current) {
-      controls.current.target.copy(CENTER);
-      controls.current.minDistance = dist * 0.5;
-      controls.current.maxDistance = dist * 1.2;
-      controls.current.update();
-    }
+    camera.setViewOffset(width, height, 0, (insets.bottom - insets.top) / 2, width, height);
+    camera.lookAt(center);
+    controls.current?.target.copy(center);
+    limits(dist);
+    controls.current?.update();
     // `interactive` remounts the controls, so they need their target and limits
     // again; it also returns an inert plate to a full, unzoomed framing.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [camera, width, height, controls, interactive, insets]);
+
+  // While the block opens, move by the difference between two framings, so the
+  // operator's own angle and zoom are carried along.
+  useFrame(() => {
+    if (seen.current === layers.open) return;
+    const target: Vector3 = controls.current?.target ?? fit(seen.current, camera.position).center;
+    const off = new Spherical().setFromVector3(camera.position.clone().sub(target));
+    const at = (open: number) => fit(open, directionFor(AZIMUTH, elevationAt(open)));
+    const a = at(seen.current), b = at(layers.open);
+    limits(b.dist);
+    off.radius *= b.dist / a.dist;
+    off.phi -= MathUtils.degToRad(elevationAt(layers.open) - elevationAt(seen.current));
+    off.phi = MathUtils.clamp(off.phi, MathUtils.degToRad(POLAR[0]), MathUtils.degToRad(POLAR[1]));
+    target.add(b.center).sub(a.center);
+    camera.position.setFromSpherical(off).add(target);
+    camera.lookAt(target);
+    seen.current = layers.open;
+  }, -2);
 
   return null;
 }
@@ -202,7 +217,8 @@ export function TwinCanvas({
   interactive = true,
   insets = NO_INSETS,
   onReady,
-}: { interactive?: boolean; insets?: Insets; onReady?: () => void } = {}) {
+  expanded = false,
+}: { expanded?: boolean; interactive?: boolean; insets?: Insets; onReady?: () => void } = {}) {
   const controls = useRef<any>(null);
   const visible = useDocumentVisible();
   const reducedMotion = usePrefersReducedMotion();
@@ -219,7 +235,7 @@ export function TwinCanvas({
     return () => window.removeEventListener('resize', on);
   }, []);
 
-  const defaultAzimuth = MathUtils.degToRad(orientationFor(1).azimuth);
+  const defaultAzimuth = MathUtils.degToRad(AZIMUTH);
 
   return (
     <Canvas
@@ -230,6 +246,7 @@ export function TwinCanvas({
       // `default` (not `high-performance`): on dual-GPU Macs the latter forces
       // the discrete card. With no post-processing
       // the integrated GPU copes, and stays cooler and cheaper on memory.
+      onCreated={({ gl }) => { gl.localClippingEnabled = true; }}
       gl={{ antialias: true, powerPreference: 'default' }}
     >
       {/* Must equal tokens.plate, or a seam appears against the header/legend rows. */}
@@ -239,7 +256,7 @@ export function TwinCanvas({
       <hemisphereLight args={['#BFD9F2', '#0A1420', 1.1]} />
       <directionalLight position={[-6, 9, 7]} intensity={1.5} color="#DCEBFA" />
 
-      <TwinScene reducedMotion={reducedMotion} interactive={interactive} insetX={insets.x} />
+      <TwinScene reducedMotion={reducedMotion} interactive={interactive} insetX={insets.x} expanded={expanded} />
 
       {interactive && (
         <>
@@ -250,8 +267,8 @@ export function TwinCanvas({
             enableDamping
             dampingFactor={0.08}
             autoRotate={false}
-            minPolarAngle={MathUtils.degToRad(62)}
-            maxPolarAngle={MathUtils.degToRad(86)}
+            minPolarAngle={MathUtils.degToRad(POLAR[0])}
+            maxPolarAngle={MathUtils.degToRad(POLAR[1])}
             minAzimuthAngle={defaultAzimuth - MathUtils.degToRad(28)}
             maxAzimuthAngle={defaultAzimuth + MathUtils.degToRad(28)}
           />

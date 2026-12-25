@@ -8,6 +8,7 @@
 // thermal layer they sit on. The pipe material is now unambiguously the
 // primary layer; routing is a sparse travelling highlight over it.
 import { useFrame, useThree, type ThreeEvent } from '@react-three/fiber';
+import { Html } from '@react-three/drei';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AdditiveBlending,
@@ -19,6 +20,7 @@ import {
   SRGBColorSpace,
   ShaderMaterial,
   FrontSide,
+  Plane,
   Vector3,
   type Group,
   type Texture,
@@ -35,7 +37,10 @@ import {
   ROUTE_EDGES,
   PIPE_Y,
   PIPE_R,
-  PIT,
+  BLOCK,
+  BATTERY_X,
+  ESTATE_X,
+  FLOOR_Y,
   STREET_Y,
   TRAIN,
   rowY,
@@ -48,6 +53,8 @@ import {
 import { segmentTempC, thermalColor } from './thermal';
 import { LabelLayer, type LabelEntry } from './LabelLayer';
 import { Ground } from './Ground';
+import { Layer, Stretch } from './Layer';
+import { layers, lift, stepLayers, type LayerName } from './layers';
 
 /** Structural, non-semantic. Hue is reserved for state, so nodes stay neutral. */
 const STRUCT = '#C9D8E6';
@@ -159,17 +166,18 @@ function Pipe({ edge, tempC, glass = 0.86 }: { edge: PipeEdge; tempC: number; gl
   );
 }
 
-/** Purely visual run-ons: the outer arteries carry on out of view to the west
- *  and into the clay to the east, at the temperature of the segment they continue. */
-const WEST = -30;
+/** Purely visual run-ons: the outer arteries carry on to the cut faces of the
+ *  block, at the temperature of the segment they continue. */
 const RUN_ONS: { source: string; edge: PipeEdge }[] = [0, 2].flatMap((row) => {
   const z = ARTERY_Z[row], y = rowY(z);
   const run = (id: string, x0: number, x1: number): PipeEdge => ({ id, kind: 'artery', from: [x0, y, z], to: [x1, y, z], radius: PIPE_R, row });
   return [
-    { source: `artery-${row}-0`, edge: run(`on-w-${row}`, WEST, ARTERY_X0) },
-    { source: `artery-${row}-2`, edge: run(`on-e-${row}`, ARTERY_X1, PIT.x1) },
+    { source: `artery-${row}-0`, edge: run(`on-w-${row}`, BLOCK.x0, ARTERY_X0) },
+    { source: `artery-${row}-2`, edge: run(`on-e-${row}`, ARTERY_X1, BLOCK.x1) },
   ];
 });
+/** Trains run through the block and are cut off cleanly at its faces. */
+const CUT = [new Plane(new Vector3(1, 0, 0), -BLOCK.x0), new Plane(new Vector3(-1, 0, 0), BLOCK.x1)];
 /** The outer arteries are running tunnels, so their glass is clearer. */
 const TUNNEL_GLASS = 0.3;
 
@@ -177,7 +185,7 @@ const TUNNEL_GLASS = 0.3;
 function Train({ row, still }: { row: number; still: boolean }) {
   const ref = useRef<Group>(null);
   const dir = row === 0 ? 1 : -1;
-  const x0 = WEST, x1 = PIT.x1 + TRAIN.length + 6;
+  const x0 = BLOCK.x0 - 4, x1 = BLOCK.x1 + TRAIN.length + 4;
   const start = row === 0 ? 1.4 : 9;
   useFrame((_, dt) => {
     if (still || !ref.current) return;
@@ -192,11 +200,11 @@ function Train({ row, still }: { row: number; still: boolean }) {
     <group ref={ref} position={[start, rowY(ARTERY_Z[row]) - 0.015, ARTERY_Z[row]]}>
       {Array.from({ length: TRAIN.cars }, (_, i) => (
         <group key={i} position={[-(i + 0.5) * car, 0, 0]}>
-          <mesh><boxGeometry args={[car * 0.965, h * 0.92, w * 0.9]} /><meshStandardMaterial color="#8CA0B4" roughness={0.5} metalness={0.3} /></mesh>
+          <mesh><boxGeometry args={[car * 0.965, h * 0.92, w * 0.9]} /><meshStandardMaterial color="#8CA0B4" roughness={0.5} metalness={0.3} clippingPlanes={CUT} /></mesh>
           {/* six window bays a car, both sides */}
           {Array.from({ length: 6 }, (_, k) => (
             <mesh key={k} position={[(k - 2.5) * car * 0.155, h * 0.1, 0]}>
-              <boxGeometry args={[car * 0.115, h * 0.3, w * 0.92]} /><meshBasicMaterial color="#FFF3DC" />
+              <boxGeometry args={[car * 0.115, h * 0.3, w * 0.92]} /><meshBasicMaterial color="#FFF3DC" clippingPlanes={CUT} />
             </mesh>
           ))}
         </group>
@@ -244,6 +252,46 @@ function FlowBand({
     </mesh>
   );
 }
+
+/** Uprights between layers: shaft, and the routing cue that travels in it. */
+interface Riser { id: string; x: number; z: number; y0: number; from: LayerName; y1: number; to: LayerName }
+const RISERS: Riser[] = [
+  ...FARM_ANCHORS.map((f): Riser => ({ id: `riser-${f.id}`, x: f.base[0], z: f.base[2], y0: f.base[1], from: 'tunnels', y1: STREET_Y, to: 'surface' })),
+  { id: 'riser-estate', x: ESTATE_X, z: 0, y0: PIPE_Y, from: 'tunnels', y1: STREET_Y + 0.02, to: 'surface' },
+  // Closed, this one is hidden inside the vessel: the battery sits at tunnel depth.
+  { id: 'riser-battery', x: BATTERY_X, z: 0, y0: BATTERY_ANCHOR[1], from: 'store', y1: PIPE_Y, to: 'tunnels' },
+];
+
+function RiserBand({ riser, direction, band, still }: { riser: Riser; direction: number; band: Texture; still: boolean }) {
+  const tex = useMemo(() => {
+    const t = band.clone();
+    t.needsUpdate = true;
+    return t;
+  }, [band]);
+  useFrame((_, dt) => {
+    const length = Math.max(0.1, riser.y1 + lift(riser.to) - riser.y0 - lift(riser.from));
+    tex.repeat.y = Math.max(1, length * ROUTE.bandsPerUnit);
+    if (!still) tex.offset.y = (tex.offset.y - direction * dt * ROUTE.speed) % 1;
+  });
+  return (
+    <Stretch {...riser} radius={PIPE_R * 0.5 * 1.04} open renderOrder={2}>
+      <meshBasicMaterial map={tex} transparent blending={AdditiveBlending} depthWrite={false} color={ROUTE_INK} />
+    </Stretch>
+  );
+}
+
+/** Advances the opening before anything reads it this frame. */
+function LayerClock({ expanded, instant }: { expanded: boolean; instant: boolean }) {
+  layers.target = expanded ? 1 : 0;
+  useFrame((_, dt) => stepLayers(dt, instant), -3);
+  return null;
+}
+
+const LAYER_NAMES: { name: LayerName; y: number; title: string; note: string }[] = [
+  { name: 'surface', y: STREET_Y - 0.6, title: 'Surface', note: 'Uses the heat' },
+  { name: 'tunnels', y: FLOOR_Y, title: 'Tunnels', note: 'Collects the heat' },
+  { name: 'store', y: FLOOR_Y - 0.14, title: 'Heat store', note: 'Keeps the heat' },
+];
 
 /** Still cue (reduced motion, or inert): a static collar at the edge midpoint marking the route,
  *  so the active path stays discoverable with no movement at all. */
@@ -333,16 +381,8 @@ function FarmTower({ anchor, supplyPct, ...c }: NodeCommonProps & { anchor: [num
   const { w, d, floors, gap } = FARM;
   const top = floors * gap;
   const growth = supplyPct / 100; // supply reads as crop height, not colour
-  const shaft = STREET_Y - anchor[1];
   return (
     <group position={[anchor[0], STREET_Y, anchor[2]]} {...pointerHandlers(c)}>
-      <mesh position={[0, -shaft / 2, 0]}>
-        <cylinderGeometry args={[PIPE_R * 0.5, PIPE_R * 0.5, shaft, 20]} />
-        <meshStandardMaterial color={STRUCT_DIM} roughness={0.6} metalness={0.2} />
-      </mesh>
-      {/* the piece of street it stands on, left behind by the cut */}
-      <mesh position={[0, -0.03, 0]}><boxGeometry args={[w + 0.35, 0.06, d + 0.35]} /><meshStandardMaterial color="#2A3B4D" roughness={0.9} /></mesh>
-      <mesh position={[0, -0.21, 0]}><boxGeometry args={[w + 0.29, 0.3, d + 0.29]} /><meshStandardMaterial color="#5A4B40" roughness={1} /></mesh>
       {[-1, 1].flatMap((x) => [-1, 1].map((z) => (
         <mesh key={`${x}${z}`} position={[(x * w) / 2, top / 2, (z * d) / 2]}>
           <boxGeometry args={[0.035, top, 0.035]} /><meshStandardMaterial color={frame} roughness={0.6} />
@@ -409,7 +449,8 @@ function BatteryVessel({ chargePct, ...c }: NodeCommonProps & { chargePct: numbe
           <meshStandardMaterial color={STRUCT_DEEP} roughness={0.78} />
         </mesh>
       ))}
-      <mesh position={[0, -0.42, 0]}><boxGeometry args={[1.5, 0.06, 1]} /><meshStandardMaterial color="#2A3B4D" roughness={0.9} /></mesh>
+      {/* plinth down to the floor of the block */}
+      <mesh position={[0, (FLOOR_Y - BATTERY_ANCHOR[1] - 0.39) / 2, 0]}><boxGeometry args={[1.3, BATTERY_ANCHOR[1] - 0.39 - FLOOR_Y, 0.9]} /><meshStandardMaterial color="#3E444C" roughness={0.95} /></mesh>
       {/* charge as a quantity band in neutral ink — not a state hue */}
       <mesh position={[-0.3 + fill / 2, 0, 0.36]}>
         <boxGeometry args={[fill, 0.07, 0.02]} />
@@ -487,22 +528,14 @@ function Estate(c: NodeCommonProps) {
   );
 }
 
-/** Shaft up the cut face, from the end of the network to the estate. */
-const ESTATE_RISER = {
-  id: 'riser-estate',
-  kind: 'riser' as const,
-  from: [PIT.x1 - 0.14, PIPE_Y, 0] as [number, number, number],
-  to: [PIT.x1 - 0.14, STREET_Y + 0.02, 0] as [number, number, number],
-  radius: PIPE_R * 0.5,
-  row: 7,
-};
-
 // ── Network assembly ──────────────────────────────────────────────────────
 export function TwinScene({
   reducedMotion,
   interactive,
   insetX,
+  expanded,
 }: {
+  expanded: boolean;
   insetX: number;
   reducedMotion: boolean;
   interactive: boolean;
@@ -552,19 +585,6 @@ export function TwinScene({
     [destination],
   );
 
-  const riserEdges = useMemo(
-    () =>
-      FARM_ANCHORS.map((f) => ({
-        id: `riser-${f.id}`,
-        kind: 'riser' as const,
-        from: [f.base[0], f.base[1], f.base[2]] as [number, number, number],
-        to: [f.base[0], f.riserTop - 0.36, f.base[2]] as [number, number, number],
-        radius: PIPE_R * 0.5,
-        row: 7,
-      })).concat({ ...ESTATE_RISER }),
-    [],
-  );
-
   const labels: LabelEntry[] = [
     ...FARM_ANCHORS.map((a, i) => ({
       id: a.id,
@@ -594,59 +614,72 @@ export function TwinScene({
 
   return (
     <group onPointerMissed={interactive ? () => selectAsset(null) : undefined}>
+      <LayerClock expanded={expanded} instant={reducedMotion} />
       <Ground />
 
-      {/* PRIMARY layer — thermal hue */}
-      {EDGES.map((e) => (
-        <Pipe key={e.id} edge={e} tempC={temps.get(e.id)!} glass={e.kind === 'artery' && e.row !== 1 ? TUNNEL_GLASS : undefined} />
+      <Layer name="tunnels">
+        {/* PRIMARY layer — thermal hue */}
+        {EDGES.map((e) => (
+          <Pipe key={e.id} edge={e} tempC={temps.get(e.id)!} glass={e.kind === 'artery' && e.row !== 1 ? TUNNEL_GLASS : undefined} />
+        ))}
+        {RUN_ONS.map((r) => (
+          <Pipe key={r.edge.id} edge={r.edge} tempC={temps.get(r.source)!} glass={TUNNEL_GLASS} />
+        ))}
+        {[0, 2].map((row) => (
+          <Train key={row} row={row} still={still} />
+        ))}
+        {/* cut ends of the running tunnels: the lining, seen square on */}
+        {[0, 2].flatMap((row) => [BLOCK.x0, BLOCK.x1].map((x) => (
+          <mesh key={`${row}${x}`} position={[x, rowY(ARTERY_Z[row]), ARTERY_Z[row]]} rotation={[0, Math.PI / 2, 0]}>
+            <torusGeometry args={[PIPE_R, 0.024, 10, 48]} /><meshStandardMaterial color={STRUCT} roughness={0.6} />
+          </mesh>
+        )))}
+
+        {/* Junction collars: short sleeves along the artery, not spheres —
+            reads as a fitting joining the runs. */}
+        {JUNCTIONS.map((p, i) => (
+          <mesh key={i} position={p} rotation={[0, 0, Math.PI / 2]}>
+            <cylinderGeometry args={[PIPE_R * 1.12, PIPE_R * 1.12, 0.56, 32]} />
+            <meshStandardMaterial color={STRUCT_DIM} roughness={0.7} metalness={0.1} />
+          </mesh>
+        ))}
+        {/* elbows where the centre artery turns up to the estate and down to the store */}
+        {[ESTATE_X, BATTERY_X].map((x) => (
+          <mesh key={x} position={[x, PIPE_Y, 0]}>
+            <sphereGeometry args={[PIPE_R * 1.02, 24, 16]} /><meshStandardMaterial color={STRUCT_DIM} roughness={0.7} metalness={0.1} />
+          </mesh>
+        ))}
+
+        {/* SECONDARY layer — routing */}
+        {destination !== 'paused' && EDGES.filter((e) => activeEdges.has(e.id)).map((e) =>
+          still ? <RouteMarker key={`route-${e.id}`} edge={e} />
+            : <FlowBand key={`route-${e.id}`} edge={e} direction={flowDirection(e.id, destination)} band={band} />,
+        )}
+      </Layer>
+
+      {RISERS.map((r) => (
+        <Stretch key={r.id} {...r} radius={PIPE_R * 0.5}><meshStandardMaterial color={STRUCT_DIM} roughness={0.6} metalness={0.2} /></Stretch>
       ))}
-      {RUN_ONS.map((r) => (
-        <Pipe key={r.edge.id} edge={r.edge} tempC={temps.get(r.source)!} glass={TUNNEL_GLASS} />
-      ))}
-      {[0, 2].map((row) => (
-        <Train key={row} row={row} still={still} />
+      {destination !== 'paused' && RISERS.filter((r) => activeEdges.has(r.id)).map((r) => (
+        <RiserBand key={`route-${r.id}`} riser={r} direction={flowDirection(r.id, destination)} band={band} still={still} />
       ))}
 
-      {/* Junction collars: short sleeves along the artery, not spheres —
-          reads as a fitting joining the runs. */}
-      {JUNCTIONS.map((p, i) => (
-        <mesh key={i} position={p} rotation={[0, 0, Math.PI / 2]}>
-          <cylinderGeometry args={[PIPE_R * 1.12, PIPE_R * 1.12, 0.56, 32]} />
-          <meshStandardMaterial color={STRUCT_DIM} roughness={0.7} metalness={0.1} />
-        </mesh>
+      <Layer name="surface">
+        {FARM_ANCHORS.map((a, i) => (
+          <FarmTower key={a.id} anchor={a.base} supplyPct={farms[i]?.heatSupplyPct ?? 0} {...nodeProps(a.id)} />
+        ))}
+        <Estate {...nodeProps('estate')} />
+      </Layer>
+      <Layer name="store">
+        <BatteryVessel chargePct={heatBatteryChargePct} {...nodeProps('heat-battery')} />
+      </Layer>
+      {LAYER_NAMES.map((l) => (
+        <Layer key={l.name} name={l.name}>
+          <Html position={[BLOCK.x0, l.y, BLOCK.z0]} zIndexRange={[10, 0]} pointerEvents="none">
+            <div className="layer-name" data-open={expanded || undefined}><strong>{l.title}</strong><span>{l.note}</span></div>
+          </Html>
+        </Layer>
       ))}
-
-      {/* SECONDARY layer — routing */}
-      {destination !== 'paused' &&
-        [...EDGES, ...riserEdges]
-          .filter((e) => activeEdges.has(e.id))
-          .map((e) =>
-            still ? (
-              <RouteMarker key={`route-${e.id}`} edge={e} />
-            ) : (
-              <FlowBand
-                key={`route-${e.id}`}
-                edge={e}
-                direction={flowDirection(e.id, destination)}
-                band={band}
-              />
-            ),
-          )}
-
-      <mesh position={[ESTATE_RISER.from[0], (PIPE_Y + STREET_Y) / 2, 0]}>
-        <cylinderGeometry args={[ESTATE_RISER.radius, ESTATE_RISER.radius, STREET_Y - PIPE_Y, 20]} />
-        <meshStandardMaterial color={STRUCT_DIM} roughness={0.6} metalness={0.2} />
-      </mesh>
-      {FARM_ANCHORS.map((a, i) => (
-        <FarmTower
-          key={a.id}
-          anchor={a.base}
-          supplyPct={farms[i]?.heatSupplyPct ?? 0}
-          {...nodeProps(a.id)}
-        />
-      ))}
-      <BatteryVessel chargePct={heatBatteryChargePct} {...nodeProps('heat-battery')} />
-      <Estate {...nodeProps('estate')} />
 
       <LabelLayer
         entries={labels}

@@ -1,9 +1,9 @@
-import { BatteryCharging, Building2, Sprout } from 'lucide-react';
+import { BatteryCharging, Building2, Layers, Sprout } from 'lucide-react';
 import { useTwin, type AssetId } from '../state/twinStore';
 import { selectHeatDestination } from '../state/selectors';
 
 /** The five places heat can go. Shares selection with the 3D model. */
-export function AssetDock() {
+export function AssetDock({ expanded, onExpand }: { expanded: boolean; onExpand: () => void }) {
   const farms = useTwin((s) => s.farms);
   const battery = useTwin((s) => s.heatBatteryChargePct);
   const estate = useTwin((s) => s.estateFeedCurrentTempC);
@@ -22,10 +22,16 @@ export function AssetDock() {
 
   return (
     <div className="dock">
+      <div className="dock__tools">
+      <button type="button" className="btn btn--float" aria-pressed={expanded} onClick={onExpand}>
+        <Layers size={16} /> {expanded ? 'Close the layers' : 'Open the layers'}
+      </button>
       <p className="key">
         <span>Pipe temperature</span>
         <span>Cooler</span><i aria-hidden="true" /><span>Warmer</span>
       </p>
+      {expanded && <p className="key" role="status">Spacing enlarged, not to scale</p>}
+      </div>
       <ul className="dock__row panel" aria-label="Heat destinations">
         {items.map((a) => (
           <li key={a.id}>

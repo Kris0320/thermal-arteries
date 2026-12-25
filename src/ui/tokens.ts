@@ -4,7 +4,7 @@
 /** Values the 3D scene shares with the interface. */
 export const SCENE_TOKENS = {
   /** Sky, fog and page background are one value, so the model has no edge. */
-  plate: '#04080E',
+  plate: '#07090B',
   /** THERMAL STATE per segment only — never the routing directive. */
   thermalCool: '#2E9BFF',
   thermalWarm: '#2BE38B',

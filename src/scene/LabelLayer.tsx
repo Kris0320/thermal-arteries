@@ -13,6 +13,7 @@ import { Box3, Matrix4, Ray, Vector3, type Camera } from 'three';
 import { SCENE_TOKENS } from '../ui/tokens';
 import type { AssetId } from '../state/twinStore';
 import { BATTERY_ANCHOR, ESTATE_ANCHOR, FARM_ANCHORS } from './network';
+import { layers, lift } from './layers';
 import { DOT_SIZE, layoutLabels, type LabelInput, type LabelPlacement, type Rect } from './labelLayout';
 
 export interface LabelEntry {
@@ -46,6 +47,22 @@ const NODE_POINTS = Object.fromEntries(
   }),
 ) as Record<AssetId, { top: Vector3; anchor: Vector3 }>;
 
+/** Boxes and points as they stand now: nodes rise with their layer. */
+const LIVE_BOX = Object.fromEntries(Object.entries(NODE_BOX).map(([id, b]) => [id, b.clone()])) as Record<AssetId, Box3>;
+const LIVE_POINTS = Object.fromEntries(
+  Object.entries(NODE_POINTS).map(([id, p]) => [id, { top: p.top.clone(), anchor: p.anchor.clone() }]),
+) as typeof NODE_POINTS;
+function liftNodes() {
+  for (const key in NODE_BOX) {
+    const id = key as AssetId;
+    const y = lift(id === 'heat-battery' ? 'store' : 'surface');
+    LIVE_BOX[id].min.y = NODE_BOX[id].min.y + y;
+    LIVE_BOX[id].max.y = NODE_BOX[id].max.y + y;
+    LIVE_POINTS[id].top.y = NODE_POINTS[id].top.y + y;
+    LIVE_POINTS[id].anchor.y = NODE_POINTS[id].anchor.y + y;
+  }
+}
+
 // ── Projection and occlusion ──────────────────────────────────────────────
 const _v = new Vector3();
 const _hit = new Vector3();
@@ -77,14 +94,14 @@ function projectBox(b: Box3, camera: Camera, width: number, height: number): Rec
  * allowed (above-horizon) camera they cannot come between it and the viewer.
  */
 function isOccluded(id: AssetId, camera: Camera): boolean {
-  const target = NODE_POINTS[id].top;
+  const target = LIVE_POINTS[id].top;
   _ray.origin.setFromMatrixPosition(camera.matrixWorld);
   _ray.direction.subVectors(target, _ray.origin);
   const reach = _ray.direction.length();
   _ray.direction.divideScalar(reach);
-  for (const other in NODE_BOX) {
+  for (const other in LIVE_BOX) {
     if (other === id) continue;
-    const hit = _ray.intersectBox(NODE_BOX[other as AssetId], _hit);
+    const hit = _ray.intersectBox(LIVE_BOX[other as AssetId], _hit);
     if (hit && hit.distanceTo(_ray.origin) < reach) return true;
   }
   return false;
@@ -245,7 +262,7 @@ export function LabelLayer({
     camera.updateMatrixWorld();
     const { width, height } = size;
     const l = last.current;
-    const key = `${width}x${height}|${insetX}|${selectedId}|${hoveredId}|${entries.map((e) => e.name + e.value).join('|')}`;
+    const key = `${layers.open}|${width}x${height}|${insetX}|${selectedId}|${hoveredId}|${entries.map((e) => e.name + e.value).join('|')}`;
     const mounted = entries.every((e) => part(e.id).box === part(e.id).seen);
     const draw = () => {
       const now = performance.now();
@@ -268,13 +285,14 @@ export function LabelLayer({
     const focusId = selectedId ?? hoveredId;
     l.meta.clear();
 
+    liftNodes();
     l.inputs = entries.map((e): LabelInput => {
       const p = part(e.id);
       const plan = labelPlan(e.id === focusId, width);
       const occluded = plan.show && isOccluded(e.id, camera);
       if (plan.show) writeContent(p, e, plan);
       l.meta.set(e.id, { strong: plan.strong, occluded });
-      const { anchor, top } = NODE_POINTS[e.id];
+      const { anchor, top } = LIVE_POINTS[e.id];
       const [ax, ay] = project(anchor, camera, width, height);
       const [fx, fy] = project(top, camera, width, height);
       return {
@@ -289,7 +307,7 @@ export function LabelLayer({
         // An occluded label goes, unless it has focus: then it only dims, so
         // the operator never loses the reading they asked for.
         hidden: !plan.show || (occluded && !plan.strong),
-        body: projectBox(NODE_BOX[e.id], camera, width, height),
+        body: projectBox(LIVE_BOX[e.id], camera, width, height),
       };
     });
 
