@@ -1,4 +1,4 @@
-import { CircleHelp, Smile, Thermometer, TriangleAlert, Zap } from 'lucide-react';
+import { CircleCheck, CircleHelp, Smile, Thermometer, TriangleAlert, Zap } from 'lucide-react';
 import { useCopy } from '../i18n';
 import { useTwin } from '../state/twinStore';
 import { RANGES } from '../sim/model';
@@ -54,7 +54,10 @@ export function Metrics() {
         <span className="metric__label"><Zap size={16} /> {t.metrics.reserves} <Explain id="reserves" /></span>
         <span className="metric__value" data-tone={shedding ? 'alert' : undefined}>{Math.round(reserves)}<small>%</small></span>
         <Meter pct={reserves} tone={shedding ? 'alert' : 'plain'} label={t.metrics.reserves} valueText={t.metrics.percent(Math.round(reserves))} />
-        {shedding && <p className="metric__note"><TriangleAlert size={15} aria-hidden="true" /> {t.metrics.shedding}</p>}
+        {/* Always one line, so that the panel keeps its height when the warning comes and goes. */}
+        {shedding
+          ? <p className="metric__note"><TriangleAlert size={15} aria-hidden="true" /> {t.metrics.shedding}</p>
+          : <p className="metric__note metric__note--ok"><CircleCheck size={15} aria-hidden="true" /> {t.metrics.powered}</p>}
       </div>
     </Panel>
   );

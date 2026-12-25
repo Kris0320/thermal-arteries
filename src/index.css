@@ -215,7 +215,9 @@ svg { flex: none; }
 .meter[data-tone="alert"] { background: rgba(255, 107, 102, 0.28); }
 
 /* ── History ──────────────────────────────────────────────────────────────── */
+.metric__note--ok { display: none; color: var(--ink-2); background: var(--well); }
 .hist li { display: flex; justify-content: space-between; gap: 10px; padding: 8px 0; border-top: 1px solid var(--rule); font-weight: 550; }
+.hist b { white-space: nowrap; }
 .hist li:first-child { padding-top: 0; border-top: 0; }
 .hist small { display: block; font-size: 12px; font-weight: 400; color: var(--ink-3); }
 .hist small.hist__moved { margin-top: 2px; color: var(--ink-2); }
@@ -304,8 +306,8 @@ a { color: var(--ink); }
   .side { position: absolute; z-index: 30; top: 76px; bottom: var(--pad); width: var(--side); display: flex; flex-direction: column; gap: 12px; pointer-events: none; }
   .side > * { pointer-events: auto; }
   .side--left { left: var(--pad); }
-  /* Padding, cancelled by the offsets, keeps scroll clipping off the shadows. */
-  .side--right { right: 0; width: calc(var(--side) + var(--pad) * 2); padding: 0 var(--pad) 40px; bottom: 0; overflow-y: auto; scrollbar-width: none; }
+  /* Padding, cancelled by the offsets, keeps scroll clipping off the shadows and the corner lines. */
+  .side--right { right: 0; width: calc(var(--side) + var(--pad) * 2); top: 72px; padding: 4px var(--pad) 40px; bottom: 0; overflow-y: auto; scrollbar-width: none; }
   .credit { position: absolute; z-index: 30; right: var(--pad); bottom: 10px; padding: 3px 7px; background: var(--panel); }
   .history { min-height: 0; display: flex; flex-direction: column; }
   .hist { min-height: 0; overflow-y: auto; margin-right: -10px; padding-right: 10px; }
@@ -332,6 +334,27 @@ a { color: var(--ink); }
 @media (min-width: 1024px) and (max-width: 1399.98px) {
   .view { bottom: calc(var(--pad) + 92px); }
   .key--note b:first-child { display: none; }
+}
+/* Tall enough: the panels stand at the bottom and leave the skyline free. What changes in
+   them keeps its height, or everything above it would move. */
+@media (min-width: 1024px) and (min-height: 800px) {
+  .side--left { justify-content: flex-end; }
+  .side--right { bottom: calc(var(--pad) - 4px); padding-bottom: 4px; }
+  .side--right > :first-child { margin-top: auto; }
+  .side--right .switch + .note { min-height: 2.9em; }
+  .metric__note--ok { display: flex; }
+  .hist { height: 151px; }
+  /* Its corner is taken: above the view buttons. */
+  .credit { right: calc(var(--side) + var(--pad) + 16px); bottom: calc(var(--pad) + 110px); }
+}
+@media (min-width: 1024px) and (max-width: 1399.98px) and (min-height: 800px) {
+  .credit { bottom: calc(var(--pad) + 202px); }
+}
+/* In narrow panels the English names and the warning take one line or two. */
+@media (min-width: 1024px) and (max-width: 1279.98px) and (min-height: 800px) {
+  .side .metric__label:lang(en) { min-height: 38px; }
+  .side .metric--hero .metric__label { min-height: 0; }
+  .side .metric__note:lang(en) { min-height: 50px; }
 }
 @media (min-width: 1024px) and (max-height: 760px) {
   .history { display: none; }
