@@ -15,18 +15,9 @@
 // If this file ever needs the directive, that is a design error — raise it as
 // a TwinState v3 discussion instead of widening the signature.
 import { Color } from 'three';
-import { SCENE_TOKENS } from '../ui/tokens';
+import { thermalStops } from '../ui/heat';
 import type { Farm } from '../state/twinStore';
 import type { PipeEdge } from './network';
-
-/** Blue→green crossover, calibrated from the source audit: green present at
- *  28.5 °C ambient, absent at 21.7 °C. */
-const CROSSOVER_C = 28;
-/** Half-width of the ramp, so segments either side of the threshold differ. */
-const RAMP_C = 3.4;
-
-const COOL = new Color(SCENE_TOKENS.thermalCool);
-const WARM = new Color(SCENE_TOKENS.thermalWarm);
 
 /** Deterministic, stable per-edge offset — never random at runtime, so a
  *  given state always renders identically. */
@@ -77,14 +68,9 @@ export function segmentTempC(
   return ambientTempC + stableOffset(edge.id) + farmInfluence(edge, ambientTempC, farms, farmAnchors);
 }
 
-/** 0 = fully cool (blue), 1 = fully warm (green). */
-export function thermalMix(tempC: number): number {
-  const t = (tempC - (CROSSOVER_C - RAMP_C)) / (2 * RAMP_C);
-  const c = Math.min(1, Math.max(0, t));
-  return c * c * (3 - 2 * c); // smoothstep
-}
-
-/** Thermal hue for a segment temperature, from the approved token ramp. */
+const _to = new Color();
+/** Thermal hue for a segment temperature, from the shared scale. */
 export function thermalColor(tempC: number, target = new Color()): Color {
-  return target.copy(COOL).lerp(WARM, thermalMix(tempC));
+  const { from, to, t } = thermalStops(tempC);
+  return target.set(from).lerp(_to.set(to), t);
 }

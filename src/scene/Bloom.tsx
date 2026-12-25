@@ -6,11 +6,12 @@
 // out of that second draw. The outline of a picked object is drawn here too.
 import { useFrame, useThree } from '@react-three/fiber';
 import { useEffect, useMemo } from 'react';
-import { AdditiveBlending, Color, LinearFilter, MeshBasicMaterial, HalfFloatType, ShaderMaterial, Vector2, WebGLRenderTarget, type Camera, type Object3D, type Scene, type WebGLRenderer } from 'three';
+import { AdditiveBlending, Color, LinearFilter, MeshBasicMaterial, HalfFloatType, ShaderMaterial, Vector2, WebGLRenderTarget, type Camera, type Mesh, type Object3D, type Scene, type WebGLRenderer } from 'three';
 import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js';
 
 const VERT = 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 1.0, 1.0); }';
 const BLACK = new Color(0, 0, 0);
+const SHADOW = new MeshBasicMaterial({ color: '#000000' });
 
 /** Render layers that mark what to outline. */
 export const OUTLINE = { selected: 5, hovered: 6 } as const;
@@ -105,8 +106,10 @@ export function Bloom({ glow }: { glow: boolean }) {
   }, 1);
 
   const drawGlow = (gl: WebGLRenderer, scene: Scene, camera: Camera) => {
-    const hidden: Object3D[] = [];
-    scene.traverseVisible((o) => { if (o.userData.noGlow) hidden.push(o); });
+    const hidden: Object3D[] = [], solid: Mesh[] = [];
+    scene.traverseVisible((o) => { if (o.userData.solid) solid.push(o as Mesh); else if (o.userData.noGlow) hidden.push(o); });
+    const own = solid.map((o) => o.material);
+    solid.forEach((o) => { o.material = SHADOW; });
     hidden.forEach((o) => { o.visible = false; });
     const bg = scene.background;
     scene.background = BLACK;
@@ -114,6 +117,7 @@ export function Bloom({ glow }: { glow: boolean }) {
     gl.render(scene, camera);
     scene.background = bg;
     hidden.forEach((o) => { o.visible = true; });
+    solid.forEach((o, i) => { o.material = own[i]; });
 
     const pass = (from: WebGLRenderTarget, to: WebGLRenderTarget, x: number, y: number, cut: number) => {
       g.blur.uniforms.t.value = from.texture;

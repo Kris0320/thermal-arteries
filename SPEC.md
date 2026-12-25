@@ -246,6 +246,10 @@ TwinState v2**; all are satisfiable from existing fields/selectors.
 - Labels via drei `<Html>` bound to the store, so model numbers and card
   numbers can never disagree.
 
+> **Replaced on 2026-12-25** by [docs/colour-rules.md](docs/colour-rules.md): warm is
+> now orange, not green, and warnings are red. The structure below still holds
+> (hue follows temperature, never the directive); the hues do not.
+
 **Colour rule (your Q1).** Two competing uses of colour; resolve by priority:
 1. **State (primary):** it is a *thermal* system, so the dynamic encoding must
    carry meaning — blue = cool/temperature, green = farm/comfort/positive,

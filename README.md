@@ -43,8 +43,8 @@ no "merge two codebases" step — it is one app from day one.
   pipes/farms/battery are basic primitives generated in code — no Blender/Spline
   or `.glb` needed yet. Add authored models later only if the look demands it.
 - **Colour = state first, identity second.** The dynamic encoding is thermal:
-  blue = cool/temperature, green = farm/comfort/revenue-positive, amber/red =
-  energy/heat stress. Tube-line colours (the script's "iconic colours") are an
+  blue = cool, orange = warm, green = in good condition, red = needs attention.
+  The full set is in [docs/colour-rules.md](docs/colour-rules.md). Tube-line colours (the script's "iconic colours") are an
   *accent/identity* layer (labels, static tints) — they must not fight the
   data encoding. See SPEC §5.
 - **v1 can be low-interaction.** Build against the store from day one, but it is

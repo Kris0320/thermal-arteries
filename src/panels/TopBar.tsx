@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
-import { ChevronRight, Info, Pause, Play, RotateCcw, X } from 'lucide-react';
+import { ChevronRight, Info, Palette, Pause, Play, RotateCcw, X } from 'lucide-react';
 import { useTwin } from '../state/twinStore';
+import { DesignRules } from './DesignRules';
 import { SEASON_LABELS, seasonForQuarter, selectSeason } from '../state/selectors';
 
 const QUARTERS = [1, 2, 3, 4] as const;
@@ -93,6 +94,7 @@ function About({ onClose }: { onClose: () => void }) {
 export function TopBar() {
   const reset = useTwin((s) => s.reset);
   const [about, setAbout] = useState(false);
+  const [rules, setRules] = useState(false);
   return (
     <header className="top">
       <div className="brand">
@@ -103,12 +105,16 @@ export function TopBar() {
       </div>
       <Timeline />
       <div className="top__actions">
-        <button type="button" className="btn btn--float" onClick={reset}>
-          <RotateCcw size={16} /> Reset
+        <button type="button" className="icon-btn btn--float" onClick={reset} aria-label="Start again" title="Start again">
+          <RotateCcw size={16} />
+        </button>
+        <button type="button" className="btn btn--float" aria-haspopup="dialog" onClick={() => { setAbout(false); setRules(true); }}>
+          <Palette size={16} /> Design rules
         </button>
         <button type="button" className="btn btn--float" onClick={() => setAbout((a) => !a)} aria-expanded={about}>
           <Info size={16} /> About
         </button>
+        <DesignRules open={rules} onClose={() => setRules(false)} />
         {about && <About onClose={() => setAbout(false)} />}
       </div>
     </header>

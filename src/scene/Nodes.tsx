@@ -4,7 +4,7 @@
 import { useFrame, type ThreeEvent } from '@react-three/fiber';
 import { useLayoutEffect, useMemo, useRef } from 'react';
 import {
-  Color, Curve, CurvePath, Float32BufferAttribute, BufferGeometry, LineCurve3, Plane, ShaderMaterial, TubeGeometry, Vector3, type Group, type Mesh,
+  AdditiveBlending, Color, Curve, CurvePath, DoubleSide, Float32BufferAttribute, BufferGeometry, LineCurve3, Plane, ShaderMaterial, TubeGeometry, Vector3, type Group, type Mesh,
 } from 'three';
 import { SCENE_TOKENS } from '../ui/tokens';
 import { OUTLINE } from './Bloom';
@@ -14,7 +14,7 @@ import {
   ARTERY_Z, BATTERY_ANCHOR, BATTERY_X, BLOCK, ESTATE_ANCHOR, FLOOR_Y, STREET_Y, TANKS, TRAIN, rowY,
 } from './network';
 
-const EMPHASIS = SCENE_TOKENS.accent;
+const HEAT = SCENE_TOKENS.thermalWarm;
 const NO_GLOW = { noGlow: true };
 const LAMP = '#FFF6E0';
 
@@ -34,29 +34,46 @@ function useOutline(c: NodeCommonProps) {
   return ref;
 }
 
-/** Where the heat is going right now: glowing rings that climb the node.
- *  White, never a thermal hue. With motion off they hold still. */
-export function ReceivingRings({ y, radius, height, still }: { y: number; radius: number; height: number; still: boolean }) {
-  const ref = useRef<Group>(null);
-  useFrame(({ clock }) => {
-    if (still) return;
-    ref.current?.children.forEach((m, i) => {
-      if (i === 0) return;
-      const t = (clock.elapsedTime * 0.28 + i / 2) % 1;
-      m.position.y = y + t * height;
-      (m as any).material.opacity = Math.sin(t * Math.PI);
-    });
+/** Upright band round a rounded rectangle, w x d; a circle when r is half of both. */
+function curtain(w: number, d: number, r: number) {
+  const path: [number, number][] = [];
+  [[1, 1], [-1, 1], [-1, -1], [1, -1]].forEach(([sx, sz], q) => {
+    for (let i = 0; i <= 10; i++) {
+      const a = ((q + i / 10) * Math.PI) / 2;
+      path.push([sx * (w / 2 - r) + Math.cos(a) * r, sz * (d / 2 - r) + Math.sin(a) * r]);
+    }
   });
-  return (
-    <group ref={ref}>
-      {[0, 1, 2].map((i) => (
-        <mesh key={i} position={[0, y + (i * height) / 2, 0]} rotation={[Math.PI / 2, 0, 0]}>
-          <torusGeometry args={[radius, i ? 0.014 : 0.024, 6, 72]} />
-          <meshBasicMaterial color="#EAF5FF" transparent opacity={i ? 0.6 : 1} depthWrite={false} />
-        </mesh>
-      ))}
-    </group>
-  );
+  path.push(path[0]);
+  const pos: number[] = [];
+  for (let i = 1; i < path.length; i++) {
+    const [ax, az] = path[i - 1], [bx, bz] = path[i];
+    pos.push(ax, 0, az, bx, 0, bz, bx, 1, bz, ax, 0, az, bx, 1, bz, ax, 1, az);
+  }
+  const g = new BufferGeometry();
+  g.setAttribute('position', new Float32BufferAttribute(pos, 3));
+  return g;
+}
+
+/** Where the heat is going right now: a curtain of warm light rising from the
+ *  ground round the place. The orange of heat, which
+ *  no warning uses. Holds still on request. */
+export function RisingHeat({ y, w, d, r, height, still }: { y: number; w: number; d: number; r: number; height: number; still: boolean }) {
+  const geometry = useMemo(() => curtain(w, d, r), [w, d, r]);
+  const material = useMemo(() => new ShaderMaterial({
+    transparent: true, depthWrite: false, side: DoubleSide, blending: AdditiveBlending,
+    uniforms: { uTime: { value: 0 }, uColor: { value: new Color(HEAT) } },
+    vertexShader: 'varying float vY; void main() { vY = position.y; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: `uniform float uTime; uniform vec3 uColor; varying float vY;
+      void main() {
+        float fade = pow(1.0 - vY, 1.7);
+        float wave = 0.5 + 0.5 * cos((vY * 1.6 - uTime * 0.45) * 6.28318);
+        float foot = 1.0 - smoothstep(0.0, 0.035, vY);
+        gl_FragColor = vec4(uColor, fade * (0.16 + 0.34 * wave * wave) + foot * 0.6);
+        #include <colorspace_fragment>
+      }`,
+  }), []);
+  useFrame((_, dt) => { if (!still) material.uniforms.uTime.value += Math.min(dt, 0.1); });
+  return <mesh position={[0, y, 0]} scale={[1, height, 1]} geometry={geometry} material={material} raycast={() => null} renderOrder={3} />;
 }
 
 // ── Shared node behaviour ─────────────────────────────────────────────────
@@ -155,7 +172,7 @@ export function FarmTower({ anchor, supplyPct, ...c }: NodeCommonProps & { ancho
       <Body geometry={farm.body} c={c} />
       <mesh ref={cropsRef} geometry={crops}><meshLambertMaterial vertexColors emissive="#A9C08F" emissiveIntensity={0.22} /></mesh>
       <Glow geometry={farm.lamps} />
-      {c.receiving && <ReceivingRings y={0.02} radius={1.0} height={top} still={c.still} />}
+      {c.receiving && <RisingHeat y={0.05} w={1.66} d={1.34} r={0.1} height={top * 0.9} still={c.still} />}
     </group>
   );
 }
@@ -223,7 +240,7 @@ export function Estate(c: NodeCommonProps) {
       <mesh geometry={estate.ground} userData={NO_GLOW}><meshLambertMaterial vertexColors /></mesh>
       <Body geometry={estate.body} c={c} />
       <Glow geometry={estate.lit} />
-      {c.receiving && <ReceivingRings y={0.03} radius={2.5} height={2} still={c.still} />}
+      {c.receiving && <RisingHeat y={0.04} w={3.6} d={5.1} r={0.15} height={1.5} still={c.still} />}
     </group>
   );
 }
@@ -250,7 +267,7 @@ function tankBody() {
 }
 function gauges() {
   const g = kit(), { x, r } = TANKS;
-  for (const z of TANKS.z) g.box(EMPHASIS, [x + Math.sin(FACING) * (r + 0.012), 0.5, z + Math.cos(FACING) * (r + 0.012)], [0.06, 1, 0.02], FACING);
+  for (const z of TANKS.z) g.box(HEAT, [x + Math.sin(FACING) * (r + 0.012), 0.5, z + Math.cos(FACING) * (r + 0.012)], [0.06, 1, 0.02], FACING);
   return g.done();
 }
 const battery = { body: tankBody(), gauge: gauges() };
@@ -260,14 +277,14 @@ export function BatteryVessel({ chargePct, ...c }: NodeCommonProps & { chargePct
   return (
     <group {...pointerHandlers(c)}>
       <Body geometry={battery.body} c={c} />
-      {/* charge is a quantity in neutral ink, not a state hue */}
+      {/* heat in store */}
       <mesh geometry={battery.gauge} position={[0, FLOOR_Y + 0.06 + h * 0.09, 0]} scale={[1, Math.max(0.02, (chargePct / 100) * slot), 1]}>
         <meshBasicMaterial vertexColors />
       </mesh>
       <StoreLoop chargePct={chargePct} />
       <group position={[TANKS.x, 0, 0]}>
         {c.receiving && TANKS.z.map((z) => (
-          <group key={z} position={[0, 0, z]}><ReceivingRings y={FLOOR_Y + 0.08} radius={TANKS.r + 0.045} height={h} still={c.still} /></group>
+          <group key={z} position={[0, 0, z]}><RisingHeat y={FLOOR_Y + 0.07} w={0.68} d={0.68} r={0.34} height={h * 0.85} still={c.still} /></group>
         ))}
       </group>
     </group>
@@ -298,12 +315,12 @@ function StoreLoop({ chargePct }: { chargePct: number }) {
   const geometry = useMemo(() => new TubeGeometry(loopPath(), 1100, 0.05, 8), []);
   const material = useMemo(() => new ShaderMaterial({
     transparent: true,
-    uniforms: { uFill: { value: chargePct / 100 }, uOpen: { value: 0 } },
+    uniforms: { uFill: { value: chargePct / 100 }, uOpen: { value: 0 }, uHeat: { value: new Color(HEAT) } },
     vertexShader: 'varying float vS; varying vec3 vN; void main() { vS = uv.x; vN = normal; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-    fragmentShader: `uniform float uFill; uniform float uOpen; varying float vS; varying vec3 vN;
+    fragmentShader: `uniform vec3 uHeat; uniform float uFill; uniform float uOpen; varying float vS; varying vec3 vN;
       void main() {
         float on = 1.0 - smoothstep(uFill, uFill + 0.004, vS);
-        vec3 col = mix(vec3(0.050, 0.075, 0.105), vec3(0.62, 0.76, 0.90), on) * (0.55 + 0.45 * normalize(vN).y);
+        vec3 col = mix(vec3(0.050, 0.075, 0.105), uHeat, on) * (0.55 + 0.45 * normalize(vN).y);
         gl_FragColor = vec4(col, uOpen);
         #include <colorspace_fragment>
       }`,

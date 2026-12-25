@@ -20,6 +20,8 @@ import { Layer, Stretch } from './Layer';
 
 const CITY_URL = new URL('../assets/city.bin', import.meta.url).href;
 const NO_GLOW = { noGlow: true };
+/** Solid ground: drawn black in the glow pass, so light under it stays under it. */
+const SOLID = { noGlow: true, solid: true };
 const noRaycast = () => null;
 
 /** Thickness of the street slab and of the two plates under it. */
@@ -105,20 +107,66 @@ function readBuildings(d: Int16Array, at: { i: number }, nb: number) {
   return buildings;
 }
 
+/** The map cuts one street into several ways. Where exactly two of the same width
+ *  meet end to end, they become one line again. */
+function joinRoads(lines: { half: number; p: number[][] }[]) {
+  const ends = new Map<string, Set<{ half: number; p: number[][] }>>();
+  const key = (l: { half: number }, p: number[]) => `${l.half}|${p}`;
+  const link = (l: { half: number; p: number[][] }, on: boolean) => {
+    for (const p of [l.p[0], l.p[l.p.length - 1]]) {
+      const at = ends.get(key(l, p)) ?? new Set();
+      if (on) at.add(l); else at.delete(l);
+      ends.set(key(l, p), at);
+    }
+  };
+  lines.forEach((l) => link(l, true));
+  const done = new Set<{ half: number; p: number[][] }>();
+  for (const l of lines) {
+    if (done.has(l)) continue;
+    for (let turn = 0; turn < 2; turn++) {
+      for (;;) {
+        const tail = l.p[l.p.length - 1], at = ends.get(key(l, tail))!;
+        const next = at.size === 2 ? [...at].find((o) => o !== l) : undefined;
+        if (!next || done.has(next)) break;
+        link(l, false); link(next, false);
+        const add = `${next.p[0]}` === `${tail}` ? next.p : [...next.p].reverse();
+        l.p = [...l.p, ...add.slice(1)];
+        done.add(next);
+        link(l, true);
+      }
+      l.p = [...l.p].reverse();
+    }
+  }
+  return lines.filter((l) => !done.has(l));
+}
+
 function readRoads(d: Int16Array, at: { i: number }, nr: number) {
   let i = at.i;
-  const rp: number[] = [], ra: number[] = [];
+  const lines: { half: number; p: number[][] }[] = [];
   for (let r = 0; r < nr; r++) {
-    const n = d[i], half = d[i + 1] * k;
+    const n = d[i], half = d[i + 1];
     i += 2;
-    const P = Array.from({ length: n }, () => { const p = [d[i] * k, d[i + 1] * k]; i += 2; return p; });
+    lines.push({ half, p: Array.from({ length: n }, () => { const p = [d[i], d[i + 1]]; i += 2; return p; }) });
+  }
+  const rp: number[] = [], ra: number[] = [], y = STREET_Y + 0.012;
+  for (const line of joinRoads(lines)) {
+    const half = line.half * k, w = half * UNIT_M;
+    const P = line.p.map(([x, z]) => [x * k, z * k]).filter((p, n, all) => !n || p[0] !== all[n - 1][0] || p[1] !== all[n - 1][1]);
+    const side = P.slice(1).map((b, n) => {
+      const dx = b[0] - P[n][0], dz = b[1] - P[n][1], l = Math.hypot(dx, dz);
+      return { x: dz / l, z: -dx / l, l };
+    });
+    // Both pieces at a bend share one mitred edge, so no wedge opens between them.
+    const edge = (n: number, own: number) => {
+      const a = side[n - 1] ?? side[n], b = side[n] ?? side[n - 1];
+      const mx = a.x + b.x, mz = a.z + b.z, m = Math.hypot(mx, mz), cos = m / 2;
+      return cos < 0.6 ? [side[own].x * half, side[own].z * half] : [(mx / m / cos) * half, (mz / m / cos) * half];
+    };
     let along = 0;
-    for (let p = 1; p < n; p++) {
-      const [ax, az] = P[p - 1], [bx, bz] = P[p], l = Math.hypot(bx - ax, bz - az) || 1;
-      const ox = ((bz - az) / l) * half, oz = (-(bx - ax) / l) * half, y = STREET_Y + 0.012;
-      const w = half * UNIT_M;
-      rp.push(ax + ox, y, az + oz, bx + ox, y, bz + oz, bx - ox, y, bz - oz, ax + ox, y, az + oz, bx - ox, y, bz - oz, ax - ox, y, az - oz);
-      const s0 = along, s1 = (along += l * UNIT_M);
+    for (let n = 1; n < P.length; n++) {
+      const [ax, az] = P[n - 1], [bx, bz] = P[n], [ox, oz] = edge(n - 1, n - 1), [qx, qz] = edge(n, n - 1);
+      rp.push(ax + ox, y, az + oz, bx + qx, y, bz + qz, bx - qx, y, bz - qz, ax + ox, y, az + oz, bx - qx, y, bz - qz, ax - ox, y, az - oz);
+      const s0 = along, s1 = (along += side[n - 1].l * UNIT_M);
       ra.push(-1, w, s0, -1, w, s1, 1, w, s1, -1, w, s0, 1, w, s1, 1, w, s0);
     }
   }
@@ -367,7 +415,7 @@ function Block() {
     <>
       <Layer name="surface">
         {/* street slab: paving on top, made ground on its cut sides */}
-        <mesh position={[CX, STREET_Y - SLAB / 2, CZ]} material={m.slab} userData={NO_GLOW} raycast={noRaycast}><boxGeometry args={[W, SLAB, D]} /></mesh>
+        <mesh position={[CX, STREET_Y - SLAB / 2, CZ]} material={m.slab} userData={SOLID} raycast={noRaycast}><boxGeometry args={[W, SLAB, D]} /></mesh>
         <mesh position={[CX, STREET_Y + 0.004, CZ]} rotation={[-Math.PI / 2, 0, 0]} material={m.top} userData={NO_GLOW} raycast={noRaycast}><planeGeometry args={[W, D]} /></mesh>
         <mesh geometry={roads} material={m.road} userData={NO_GLOW} raycast={noRaycast} frustumCulled={false} />
         {/* Only the two cut edges are drawn while the street is still part of the city. */}
@@ -394,7 +442,7 @@ function Block() {
       <Layer name="tunnels">
         <group ref={deck}>
           <mesh position={[CX, FLOOR_Y + 0.05, CZ]} rotation={[-Math.PI / 2, 0, 0]} material={m.deck} userData={NO_GLOW} raycast={noRaycast}><planeGeometry args={[W, D]} /></mesh>
-          <mesh position={[CX, FLOOR_Y + 0.045 - PLATE / 2, CZ]} userData={NO_GLOW} raycast={noRaycast}><boxGeometry args={[W, PLATE, D]} /><meshStandardMaterial color="#2E3F52" roughness={1} transparent /></mesh>
+          <mesh position={[CX, FLOOR_Y + 0.045 - PLATE / 2, CZ]} userData={SOLID} raycast={noRaycast}><boxGeometry args={[W, PLATE, D]} /><meshStandardMaterial color="#2E3F52" roughness={1} transparent /></mesh>
           <Rim y={FLOOR_Y + 0.05} />
         </group>
       </Layer>

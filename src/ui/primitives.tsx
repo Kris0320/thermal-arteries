@@ -1,7 +1,7 @@
 // ── Shared presentation pieces. No store access. ──────────────────────────
 import type { ReactNode } from 'react';
 
-export type Tone = 'temp' | 'comfort' | 'warn';
+export type Tone = 'heat' | 'good' | 'alert' | 'plain';
 
 export function Panel({
   title,
@@ -26,7 +26,7 @@ export function Panel({
   );
 }
 
-export function Meter({ pct, tone, label, valueText }: { pct: number; tone: Tone; label: string; valueText: string }) {
+export function Meter({ pct, tone, colour, label, valueText }: { pct: number; colour?: string; tone: Tone; label: string; valueText: string }) {
   const v = Math.max(0, Math.min(100, pct));
   return (
     <div
@@ -39,7 +39,7 @@ export function Meter({ pct, tone, label, valueText }: { pct: number; tone: Tone
       aria-valuetext={valueText}
       data-tone={tone}
     >
-      <div style={{ transform: `scaleX(${v / 100})` }} />
+      <div style={{ transform: `scaleX(${v / 100})`, background: colour }} />
     </div>
   );
 }

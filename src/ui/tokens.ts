@@ -7,7 +7,9 @@ export const SCENE_TOKENS = {
   plate: '#04080E',
   /** THERMAL STATE per segment only — never the routing directive. */
   thermalCool: '#2E9BFF',
-  thermalWarm: '#2BE38B',
+  thermalMid: '#D2D8C6',
+  /** Also the colour of heat itself: arriving, or in store. */
+  thermalWarm: '#FF7F3F',
   accent: '#EAF5FF',
   labelInk: '#F2F8FE',
   labelInkMuted: '#C2D3E2',

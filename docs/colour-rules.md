@@ -1,0 +1,28 @@
+<!-- Generated from src/content/designRules.ts by `npx vitest run -u`. Edit that file instead. -->
+# Colour and shape rules
+
+Each colour has one job, and always comes with the same shape, icon or words. Nothing is told by colour alone.
+
+| Colour | Means | Where, and in what shape |
+| --- | --- | --- |
+| Blue to orange | Temperature, from cool to warm | Pipes, and the tunnel temperature reading |
+| Orange | Heat arriving, or heat in store | Light rising from the ground; the filled part of the heat battery |
+| White | Selected, or switched on | A still outline round a goal, a building or its card; a switch that is on |
+| White pulses | The way heat is moving | Bands that travel inside pipes and shafts |
+| Green | In good condition | Passenger comfort, at 50% or more |
+| Red | Something needs attention | Always with a warning icon and words, only in the panels |
+| Blue-grey | Background, or a reading with no judgement | The city, energy reserves, past quarters |
+
+Real things keep their own colours: crops are a dull green, lit windows a pale yellow, and soil brown. They say nothing about the network.
+
+## Why
+
+**Warm is orange, not green.** The original demo drew warm pipes in green. Green usually means “fine”, so the heat was hard to see. Blue to orange is easier to read, also for people who confuse red and green.
+
+**A white outline, not a filled card.** The selected goal used to be solid white. It was the brightest thing on the screen and pulled the eye from the model. Now a goal and a building are selected in the same way.
+
+**Rising light, not rings.** White rings used to show where heat was going. They did not look like heat, and were easy to mistake for the selection.
+
+**Red for warnings.** Warnings used to be amber, which is too close to orange. Red leaves orange for heat alone.
+
+Colour values live in `src/ui/tokens.ts` and `src/ui/tokens.css`.

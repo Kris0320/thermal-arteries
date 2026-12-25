@@ -19,15 +19,16 @@
   --accent: #eaf5ff;
   --accent-soft: rgba(130, 185, 235, 0.16);
 
-  /* Measures and warnings. Text-safe on the panels (≥ 4.5:1). */
-  --c-temp: #5cb4ff;
-  --c-comfort: #4be09a;
-  --c-warn: #ffb14a;
-  --c-warn-soft: rgba(255, 177, 74, 0.12);
+  /* States: see docs/colour-rules.md. Text-safe on the panels (≥ 4.5:1). */
+  --c-plain: #8fa5ba;
+  --c-good: #4be09a;
+  --c-alert: #ff6b66;
+  --c-alert-soft: rgba(255, 107, 102, 0.13);
 
   /* Thermal key: exactly what the pipes render. */
   --t-cool: #2e9bff;
-  --t-warm: #2be38b;
+  --t-mid: #d2d8c6;
+  --t-warm: #ff7f3f;
 
   --r-panel: 3px;
   --r-ctl: 3px;
