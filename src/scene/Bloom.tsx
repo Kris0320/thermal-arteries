@@ -7,6 +7,7 @@
 import { useFrame, useThree } from '@react-three/fiber';
 import { useEffect, useMemo } from 'react';
 import { AdditiveBlending, Color, LinearFilter, MeshBasicMaterial, HalfFloatType, ShaderMaterial, Vector2, WebGLRenderTarget, type Camera, type Mesh, type Object3D, type Scene, type WebGLRenderer } from 'three';
+import { CUT } from './kit';
 import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js';
 
 const VERT = 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 1.0, 1.0); }';
@@ -32,7 +33,7 @@ function createOutline() {
         gl_FragColor = vec4(mix(vec3(0.01, 0.03, 0.06), vec3(0.94, 0.98, 1.0), edge), alpha * max(edge, shade * 0.55));
       }`,
   });
-  return { mask, line, flat: new MeshBasicMaterial({ color: '#ffffff', depthTest: false, depthWrite: false }), quad: new FullScreenQuad(line) };
+  return { mask, line, flat: new MeshBasicMaterial({ color: '#ffffff', depthTest: false, depthWrite: false, clippingPlanes: CUT }), quad: new FullScreenQuad(line) };
 }
 
 function createGlow() {

@@ -17,6 +17,8 @@ export const PIPE_R = 1.92 / UNIT_M;
 /** Heat pipes: the middle run, the cross-runs and the spurs. Clearly thinner than a
  *  tunnel, so the two never read as the same thing. */
 export const HEAT_R = PIPE_R * 0.55;
+/** Shafts, up to the surface and down to the store. */
+export const RISER_R = HEAT_R * 0.85;
 /** Top of the rails, in metres from the centre of the tunnel. */
 export const RAIL_TOP_M = -1.19;
 /** Siemens 2024 Stock cars: 12.63 m each, 2.648 m wide, 2.844 m high. The real train
@@ -35,6 +37,8 @@ export const rowY = (z: number) => PIPE_Y - (z / 1.9) * ROW_DROP;
 /** The block of ground on show: 102 x 51 m, down to 32 m. The ground in front of
  *  it (west of x1 and south of z0) is dug away; the city stands on the rest. */
 export const BLOCK = { x0: -5.2, x1: 7.5, z0: -3.2, z1: 3.2 } as const;
+/** Thickness of the street and the ground just under it. */
+export const SLAB = 4.8 / UNIT_M;
 export const FLOOR_Y = STREET_Y - 32 / UNIT_M;
 
 /** Three primary artery runs (constant Z, running along X). */

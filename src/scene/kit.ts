@@ -3,9 +3,10 @@
 // into one geometry. Detail costs vertices, which are cheap, and not draw
 // calls, which on an integrated GPU are not.
 import {
-  BoxGeometry, BufferGeometry, Color, CylinderGeometry, Euler, Float32BufferAttribute, IcosahedronGeometry, Matrix4, Quaternion, Vector3,
+  BoxGeometry, BufferGeometry, Color, CylinderGeometry, Euler, Float32BufferAttribute, IcosahedronGeometry, Matrix4, Plane, Quaternion, Vector3,
 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { BLOCK } from './network';
 
 type V = [number, number, number];
 
@@ -52,4 +53,19 @@ export function kit() {
     box: (hex: string, at: V, size: V, turn: number | V = 0, base?: Matrix4) => add('box', hex, at, size, turn, base),
     done: () => mergeGeometries(parts)!,
   };
+}
+
+/** The faces of the block. Trains run through it and are cut off cleanly here. */
+export const CUT = [new Plane(new Vector3(1, 0, 0), -BLOCK.x0), new Plane(new Vector3(-1, 0, 0), BLOCK.x1)];
+
+const UP = new Vector3(0, 1, 0);
+/** Midpoint / length / rotation for a cylinder spanning two points. */
+export function edgeTransform(from: [number, number, number], to: [number, number, number]) {
+  const a = new Vector3(...from);
+  const b = new Vector3(...to);
+  const dir = new Vector3().subVectors(b, a);
+  const length = dir.length();
+  const mid = new Vector3().addVectors(a, b).multiplyScalar(0.5);
+  const quaternion = new Quaternion().setFromUnitVectors(UP, dir.clone().normalize());
+  return { mid, length, quaternion };
 }

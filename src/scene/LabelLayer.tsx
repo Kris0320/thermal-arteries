@@ -11,6 +11,7 @@ import { Html } from '@react-three/drei';
 import { useRef } from 'react';
 import { Box3, Matrix4, Ray, Vector3, type Camera } from 'three';
 import { SCENE_TOKENS } from '../ui/tokens';
+import { hideTip, showTip } from './tips';
 import type { AssetId } from '../state/twinStore';
 import { BLOCK, PIPE_Y, TANKS, FLOOR_Y, ESTATE_ANCHOR, FARM_ANCHORS } from './network';
 import { layers, lift } from './layers';
@@ -386,7 +387,9 @@ export function LabelLayer({
             aria-pressed={selectedId === e.id}
             onPointerDown={(ev) => ev.stopPropagation()}
             onClick={(ev) => { ev.stopPropagation(); onSelect?.(e.id); }}
-            onKeyDown={(ev) => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); onSelect?.(e.id); } }}
+            onFocus={(ev) => { if (onSelect && selectedId !== e.id && ev.currentTarget.matches(':focus-visible')) showTip({ id: e.id, by: ev.currentTarget.getBoundingClientRect() }); }}
+            onBlur={hideTip}
+            onKeyDown={(ev) => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); hideTip(); onSelect?.(e.id); } }}
             onPointerEnter={() => onSelect && onHover(e.id, true)}
             onPointerLeave={() => onHover(e.id, false)}
             style={{

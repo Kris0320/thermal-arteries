@@ -4,11 +4,11 @@
 import { useFrame, type ThreeEvent } from '@react-three/fiber';
 import { useLayoutEffect, useMemo, useRef } from 'react';
 import {
-  AdditiveBlending, Color, Curve, CurvePath, CylinderGeometry, DoubleSide, Float32BufferAttribute, BufferGeometry, LineCurve3, Plane, ShaderMaterial, TubeGeometry, Vector3, type Group, type Mesh,
+  AdditiveBlending, Color, Curve, CurvePath, CylinderGeometry, DoubleSide, Float32BufferAttribute, BufferGeometry, LineCurve3, ShaderMaterial, TubeGeometry, Vector3, type Group, type Mesh,
 } from 'three';
 import { SCENE_TOKENS } from '../ui/tokens';
 import { OUTLINE } from './Bloom';
-import { kit } from './kit';
+import { CUT, kit } from './kit';
 import { layers } from './layers';
 import {
   ARTERY_Z, BATTERY_ANCHOR, BATTERY_X, BLOCK, ESTATE_ANCHOR, FLOOR_Y, STREET_Y, RAIL_TOP_M, TANKS, TRAIN, UNIT_M, rowY,
@@ -336,8 +336,6 @@ function StoreLoop({ chargePct }: { chargePct: number }) {
 }
 
 // ── Trains ────────────────────────────────────────────────────────────────
-/** Trains run through the block and are cut off cleanly at its faces. */
-const CUT = [new Plane(new Vector3(1, 0, 0), -BLOCK.x0), new Plane(new Vector3(-1, 0, 0), BLOCK.x1)];
 
 function trainModel() {
   const body = kit(), lit = kit(), car = TRAIN.length / TRAIN.cars, { width: w, height: h } = TRAIN;
@@ -384,6 +382,8 @@ const beamMaterial = new ShaderMaterial({
 const TRAIN_SPEED = 1.4;
 /** The near train is in view first; the far one follows. */
 const START_X: Record<number, number> = { 0: -5.5, 2: 3.2 };
+/** Where each train is now, for the shapes that answer the pointer. */
+export const trainX: Record<number, number> = { ...START_X };
 export function Train({ row, still }: { row: number; still: boolean }) {
   const ref = useRef<Group>(null);
   const dir = row === 0 ? 1 : -1;
@@ -394,7 +394,7 @@ export function Train({ row, still }: { row: number; still: boolean }) {
     let x = ref.current.position.x + dir * Math.min(dt, 0.1) * TRAIN_SPEED;
     if (x > x1) x = x0;
     if (x < x0) x = x1;
-    ref.current.position.x = x;
+    ref.current.position.x = trainX[row] = x;
   });
   return (
     <group ref={ref} position={[START_X[row], rowY(ARTERY_Z[row]), ARTERY_Z[row]]} rotation={[0, dir > 0 ? 0 : Math.PI, 0]}>

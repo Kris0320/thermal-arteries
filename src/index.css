@@ -99,6 +99,18 @@ svg { flex: none; }
 .card dd { margin: 0; font-weight: 600; color: var(--ink); }
 .card p { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--rule); font-size: 13px; line-height: 1.4; }
 
+/* Tip: says what the thing under the pointer is. Never takes the pointer. */
+.tip { position: fixed; z-index: 60; top: 0; left: 0; width: max-content; max-width: min(272px, calc(100vw - 16px)); padding: 11px 13px; pointer-events: none; color: var(--ink-2); background: var(--panel-solid); border-radius: var(--r-panel); box-shadow: 0 0 0 1px var(--rule-strong), 0 12px 32px rgba(0, 0, 0, 0.5); animation: tip var(--dur) var(--ease); }
+@keyframes tip { from { opacity: 0; } }
+.tip strong { font-size: 15px; font-weight: 650; color: var(--ink); }
+.tip p { margin-top: 3px; font-size: 13px; line-height: 1.45; text-wrap: pretty; }
+.tip dl { display: grid; gap: 4px; margin: 9px 0 0; padding-top: 8px; border-top: 1px solid var(--rule); }
+.tip dl div { display: flex; justify-content: space-between; gap: 18px; font-size: 13px; }
+.tip dd { margin: 0; font-weight: 600; color: var(--ink); }
+.tip small { display: block; margin-top: 8px; font-size: 12px; color: var(--ink-3); }
+.explain { display: inline-grid; place-items: center; width: 24px; height: 24px; margin: -4px -4px -4px -5px; padding: 0; color: var(--ink-3); background: none; border: 0; border-radius: 50%; }
+.explain:hover { color: var(--ink); }
+
 /* View buttons sit beside the model, desktop only. */
 .view { display: none; }
 .view button { display: grid; place-items: center; width: 36px; height: 34px; padding: 0; background: none; border: 0; }

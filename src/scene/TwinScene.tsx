@@ -15,7 +15,6 @@ import {
   BackSide,
   CanvasTexture,
   Color,
-  Quaternion,
   RepeatWrapping,
   ShaderMaterial,
   DoubleSide,
@@ -35,6 +34,7 @@ import {
   PIPE_Y,
   PIPE_R,
   HEAT_R,
+  RISER_R,
   BLOCK,
   BATTERY_X,
   ESTATE_X,
@@ -54,6 +54,8 @@ import { Ground } from './Ground';
 import { Street } from './Street';
 import { BatteryVessel, ESTATE_BLOCKS, Estate, FarmTower, Shadows, Train, type NodeCommonProps } from './Nodes';
 import { Tracks } from './Track';
+import { Hits } from './Hits';
+import { edgeTransform } from './kit';
 import { Layer, Stretch } from './Layer';
 import { layers, lift, stepLayers, type LayerName } from './layers';
 
@@ -61,8 +63,6 @@ import { layers, lift, stepLayers, type LayerName } from './layers';
 const STRUCT_DIM = '#6F8499';
 /** Travelling highlight: white, added over the hue, so it blooms. */
 const ROUTE_INK = '#FFFFFF';
-
-const UP = new Vector3(0, 1, 0);
 
 /** Routing appearance: sparse white bands travelling over the thermal hue. */
 const ROUTE = {
@@ -82,17 +82,6 @@ const DRAWN = new Map(EDGES.map((e) => {
   return [e.id, { ...e, from: a.toArray(), to: b.toArray() }];
 }));
 const drawn = (e: PipeEdge) => DRAWN.get(e.id)!;
-
-/** Midpoint / length / rotation for a cylinder spanning two points. */
-function edgeTransform(from: [number, number, number], to: [number, number, number]) {
-  const a = new Vector3(...from);
-  const b = new Vector3(...to);
-  const dir = new Vector3().subVectors(b, a);
-  const length = dir.length();
-  const mid = new Vector3().addVectors(a, b).multiplyScalar(0.5);
-  const quaternion = new Quaternion().setFromUnitVectors(UP, dir.clone().normalize());
-  return { mid, length, quaternion };
-}
 
 /**
  * Sparse band: a narrow soft pulse occupying ~16% of the tile, the rest clear.
@@ -235,7 +224,6 @@ const STREET_PADS: [number, number, number, number, number][] = [
 const STORE_PADS: [number, number, number, number, number][] = [[TANKS.x, 0, 0.8, 2.95, 0.45]];
 
 /** Uprights between layers: shaft, and the routing cue that travels in it. */
-const RISER_R = HEAT_R * 0.85;
 interface Riser { id: string; x: number; z: number; y0: number; from: LayerName; y1: number; to: LayerName }
 const RISERS: Riser[] = [
   ...FARM_ANCHORS.map((f): Riser => ({ id: `riser-${f.id}`, x: f.base[0], z: f.base[2], y0: f.base[1], from: 'tunnels', y1: STREET_Y, to: 'surface' })),
@@ -268,6 +256,9 @@ function LayerClock({ expanded, instant }: { expanded: boolean; instant: boolean
   useFrame((_, dt) => stepLayers(dt, instant), -3);
   return null;
 }
+
+/** Everything that carries heat between the tunnels and the places. */
+const HEAT_PIPES = EDGES.filter((e) => !isTunnel(e)).map(drawn);
 
 const LAYER_NAMES: { name: LayerName; y: number }[] = [
   { name: 'surface', y: STREET_Y - 0.6 },
@@ -459,9 +450,10 @@ export function TwinScene({
         <Shadows pads={STORE_PADS} y={FLOOR_Y + 0.012} />
         <BatteryVessel chargePct={heatBatteryChargePct} {...nodeProps('heat-battery')} />
       </Layer>
+      {interactive && <Hits place={hovered} selected={selectedAssetId} pipes={HEAT_PIPES} shafts={RISERS} onMiss={() => selectAsset(null)} />}
       {LAYER_NAMES.map((l) => (
         <Layer key={l.name} name={l.name}>
-          <Html position={[BLOCK.x0, l.y, BLOCK.z0]} zIndexRange={[10, 0]} pointerEvents="none">
+          <Html position={[BLOCK.x0, l.y, BLOCK.z0]} zIndexRange={[10, 0]} style={{ pointerEvents: 'none' }}>
             <div className="layer-name" data-open={expanded || undefined}><strong>{t.scene.layers[l.name][0]}</strong><span>{t.scene.layers[l.name][1]}</span></div>
           </Html>
         </Layer>

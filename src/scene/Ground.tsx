@@ -14,7 +14,7 @@ import {
   type Group, type Mesh, type MeshBasicMaterial,
 } from 'three';
 import { useCopy } from '../i18n';
-import { ARTERY_X1, ARTERY_Z, BLOCK, CROSS_X, FLOOR_Y, STREET_Y, UNIT_M, rowY } from './network';
+import { ARTERY_X1, ARTERY_Z, BLOCK, CROSS_X, FLOOR_Y, SLAB, STREET_Y, UNIT_M, rowY } from './network';
 import { layers, lift } from './layers';
 import { cityTrees } from './Street';
 import { Layer, Stretch } from './Layer';
@@ -26,7 +26,6 @@ const SOLID = { noGlow: true, solid: true };
 const noRaycast = () => null;
 
 /** Thickness of the street slab and of the two plates under it. */
-const SLAB = 4.8 / UNIT_M;
 const PLATE = 0.14;
 const BASE_Y = FLOOR_Y - PLATE;
 const CX = (BLOCK.x0 + BLOCK.x1) / 2, CZ = (BLOCK.z0 + BLOCK.z1) / 2;

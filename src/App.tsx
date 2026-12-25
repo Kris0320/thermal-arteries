@@ -1,5 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import { useCopy, useLang } from './i18n';
+import { HoverTip } from './scene/HoverTip';
 import { SceneBoundary } from './ui/SceneBoundary';
 import { AssetDock, Directives, EstateFeed, Metrics, OperationalHistory, TopBar, ViewControls } from './panels';
 
@@ -62,6 +63,7 @@ export default function App() {
       <a className="credit" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">
         © OpenStreetMap contributors
       </a>
+      <HoverTip />
     </div>
   );
 }
