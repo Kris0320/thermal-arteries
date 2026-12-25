@@ -15,6 +15,8 @@ export interface Place { id: AssetId; name: string }
 const en = {
   title: 'Thermal Arteries — Digital Twin',
   tagline: 'Underground heat network, London',
+  /** For the narrowest phones, where the full one would break in two. */
+  taglineShort: 'London heat network',
   close: 'Close',
   switchLanguage: 'Show this page in Chinese',
   seasons: { winter: 'Winter', spring: 'Spring', summer: 'Summer', autumn: 'Autumn' } as Record<Season, string>,
@@ -176,6 +178,7 @@ export type Copy = typeof en;
 const zh: Copy = {
   title: 'Thermal Arteries 热动脉 — 数字孪生',
   tagline: '热动脉 · 伦敦地下热网',
+  taglineShort: '热动脉 · 伦敦地下热网',
   close: '关闭',
   switchLanguage: '切换到英文',
   seasons: { winter: '冬季', spring: '春季', summer: '夏季', autumn: '秋季' },

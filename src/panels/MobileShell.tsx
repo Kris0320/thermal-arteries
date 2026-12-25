@@ -13,6 +13,7 @@ import { Directives } from './Directives';
 import { EstateFeed } from './EstateFeed';
 import { Metrics } from './Metrics';
 import { OperationalHistory } from './OperationalHistory';
+import { Brand } from './Brand';
 import { Timeline } from './Timeline';
 import { About } from './TopBar';
 
@@ -46,7 +47,7 @@ export function MobileTop() {
   ];
   return (
     <header className="m-top">
-      <div className="brand"><h1>Thermal Arteries</h1><p>{t.tagline}</p></div>
+      <Brand />
       <button type="button" className="icon-btn btn--float" lang={lang === 'en' ? 'zh-CN' : 'en'} title={t.switchLanguage} aria-label={t.switchLanguage} onClick={() => setLang(lang === 'en' ? 'zh' : 'en')}>
         {lang === 'en' ? '中文' : 'EN'}
       </button>

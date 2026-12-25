@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Info, Palette, RotateCcw, X } from 'lucide-react';
 import { useCopy, useLang } from '../i18n';
 import { useTwin } from '../state/twinStore';
+import { Brand } from './Brand';
 import { DesignRules } from './DesignRules';
 
 export function About({ onClose }: { onClose: () => void }) {
@@ -36,12 +37,7 @@ export function TopBar() {
   const [rules, setRules] = useState(false);
   return (
     <header className="top">
-      <div className="brand">
-        <h1>Thermal Arteries</h1>
-        <p>
-          {t.tagline}
-        </p>
-      </div>
+      <Brand />
       <div className="top__actions">
         {/* Named in the language it leads to, so its reader can find it. */}
         <button type="button" className="btn btn--float" lang={lang === 'en' ? 'zh-CN' : 'en'} title={t.switchLanguage} onClick={() => setLang(lang === 'en' ? 'zh' : 'en')}>
