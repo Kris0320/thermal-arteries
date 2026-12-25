@@ -1,16 +1,19 @@
 #!/usr/bin/env python3
 """Turn raw OpenStreetMap JSON (Overpass, `out tags geom`) into src/assets/city.bin.
 
-    python3 scripts/build-city.py <folder with buildings.json parts.json roads.json near.json>
+    python3 scripts/build-city.py <folder with buildings.json parts.json roads.json near.json park.json>
 
 Data (c) OpenStreetMap contributors, ODbL 1.0. Area: 51.488,-0.128,51.527,-0.058,
-plus near.json (all three kinds) for 51.4915,-0.0605,51.5005,-0.0505.
+plus near.json (all three kinds) for 51.4915,-0.0605,51.5005,-0.0505, and
+park.json (parks, pitches, water, trees, footpaths) for 51.4900,-0.0630,51.5010,-0.0480.
 
 Scene frame: 1 unit = 8 m, origin in Bermondsey, -z points to bearing -79 deg.
 city.bin is little-endian int16. Plan values are 1/4 m, heights 1/10 m.
-  [buildings, roads, glass buildings, glass roads], then the four lists in that order
+  [buildings, roads, glass buildings, glass roads, areas, trees], then the lists in that order
   building: n, base, kind, apex, then n * (x, z, top)     kind 0 plain 1 pyramid 2 dome
   road:     n, halfWidth, then n * (x, z)
+  area:     n, kind, then n * (x, z)                      kind 0 park 1 pitch 2 water
+  tree:     x, z
 "Glass" things stand over the open cutting or in front of it, and are drawn see-through.
 """
 import json, math, re, struct, sys
@@ -28,6 +31,7 @@ def load(n):
     for e in json.load(open(src / n))['elements'] + near:
         if KEY[n] in e.get('tags', {}): seen[(e['type'], e['id'])] = e
     return list(seen.values())
+NEAR_R = 400     # how far the see-through city reaches; it fades out before this
 FARMS = [(-1.5 * UNIT, -1.9 * UNIT), (0, 0), (1.5 * UNIT, 1.9 * UNIT)]
 def glassy(p): return (p[0] < CUT_X and p[1] > CUT_Z) or p[1] > FRONT_Z
 
@@ -110,7 +114,7 @@ def emit(e, r, part):
         kind = t.get('building')
         h = 3 if a < 30 else 9.5 if kind in ('house', 'terrace', 'residential', 'yes') and a < 250 else 13
     see_through = any(glassy(p) for p in r)
-    if h <= base or not (math.hypot(cx, cz) < 270 and a > 25 if see_through else wanted(cx, cz, h, a)): return
+    if h <= base or not (math.hypot(cx, cz) < NEAR_R and a > 25 if see_through else wanted(cx, cz, h, a)): return
     if see_through and any(inside(f, r) or min(math.dist(f, p) for p in r) < 10 for f in FARMS): return
     if any(PLOT[0] <= p[0] <= PLOT[1] and PLOT[2] <= p[1] <= PLOT[3] for p in r): return
     r = simplify(r, 0.25 if math.hypot(cx, cz) < 500 or part else 1.0)
@@ -162,16 +166,40 @@ for e in load('roads.json'):
     for p in fine + pts[-1:]:
         d = math.hypot(*p)
         if PLOT[0] < p[0] < PLOT[1] and PLOT[2] < p[1] < PLOT[3]: now = None
-        elif glassy(p): now = 'glass' if d < 270 else None
+        elif glassy(p): now = 'glass' if d < NEAR_R else None
         elif (p[0] < CUT_X + 3 and p[1] > CUT_Z - 3) or p[1] > FRONT_Z - 3: now = None
         else: now = 'solid' if d < 1300 else None
         if now != state: flush(); state = now
         if now: run.append(p)
     flush()
 
+areas, trees = [], []
+green = json.load(open(src / 'park.json'))['elements']
+def plot(p, m=0): return PLOT[0] - m < p[0] < PLOT[1] + m and PLOT[2] - m < p[1] < PLOT[3] + m
+for e in green:
+    t = e.get('tags', {})
+    if e['type'] == 'node':
+        p = scene(e)
+        if math.hypot(*p) < NEAR_R and not plot(p, 3) and min(math.dist(f, p) for f in FARMS) > 11:
+            trees.append([round(p[0] * 4), round(p[1] * 4)])
+        continue
+    kind = 2 if t.get('natural') == 'water' else {'park': 0, 'pitch': 1}.get(t.get('leisure'))
+    if kind is not None:
+        for g in rings(e):
+            r = simplify([scene(p) for p in g[:-1]], 0.5)
+            if 3 <= len(r) <= 400 and min(math.hypot(*p) for p in r) < NEAR_R and max(math.hypot(*p) for p in r) < 4000:
+                areas.append([len(r), kind] + [round(v * 4) for p in r for v in p])
+    elif t.get('highway') in ('footway', 'path', 'pedestrian', 'cycleway') and t.get('footway') not in ('sidewalk', 'crossing') and 'tunnel' not in t:
+        run = []
+        for p in [scene(q) for q in e['geometry']] + [None]:
+            if p and math.hypot(*p) < NEAR_R and glassy(p): run.append(p); continue
+            if len(run) > 1: glass_roads.append([len(run), 5] + [round(v * 4) for q in run for v in q])
+            run = []
+areas.sort(key=lambda r: r[1])
+
 # Nearest first: hidden walls are then skipped by the depth test instead of being shaded.
 out.sort(key=lambda r: min(math.hypot(r[i], r[i + 1]) for i in range(4, len(r), 3)))
-flat = [len(out), len(roads), len(glass), len(glass_roads)] + [v for l in (out, roads, glass, glass_roads) for r in l for v in r]
+flat = [len(out), len(roads), len(glass), len(glass_roads), len(areas), len(trees)] + [v for l in (out, roads, glass, glass_roads, areas, trees) for r in l for v in r]
 data = struct.pack(f'<{len(flat)}h', *flat)
 (Path(__file__).parent.parent / 'src/assets/city.bin').write_bytes(data)
-print(len(out), 'buildings', len(glass), 'glass', stats, len(roads), 'roads', len(data) // 1024, 'KB', sum(r[0] for r in out), 'vertices')
+print(len(out), 'buildings', len(glass), 'glass', stats, len(roads), 'roads', len(glass_roads), 'glass roads', len(areas), 'areas', len(trees), 'trees', len(data) // 1024, 'KB', sum(r[0] for r in out), 'vertices')

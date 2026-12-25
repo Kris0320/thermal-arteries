@@ -7,7 +7,7 @@
 import { useLoader } from '@react-three/fiber';
 import { useMemo } from 'react';
 import {
-  BackSide, BufferGeometry, CanvasTexture, DoubleSide, FileLoader, Float32BufferAttribute,
+  BackSide, BufferGeometry, CylinderGeometry, IcosahedronGeometry, InstancedBufferAttribute, InstancedBufferGeometry, CanvasTexture, DoubleSide, FileLoader, Float32BufferAttribute,
   ShaderMaterial, ShapeUtils, SRGBColorSpace, Vector2, Vector3, Vector4,
   type Material, type WebGLRenderer,
 } from 'three';
@@ -25,10 +25,54 @@ const HAZE = /* glsl */ `
 
 function decode(buffer: ArrayBuffer) {
   const d = new Int16Array(buffer);
-  const [nb, nr, gb, gr] = d;
-  const at = { i: 4 };
+  const [nb, nr, gb, gr, na, nt] = d;
+  const at = { i: 6 };
   const buildings = readBuildings(d, at, nb), roads = readRoads(d, at, nr);
-  return { buildings, roads, glass: readBuildings(d, at, gb), glassRoads: readRoads(d, at, gr) };
+  const glass = readBuildings(d, at, gb), glassRoads = readRoads(d, at, gr);
+  return { buildings, roads, glass, glassRoads, ...readAreas(d, at, na), trees: readTrees(d, at, nt) };
+}
+
+/** Parks, pitches and water: a flat fill per area, and its boundary as a line. */
+function readAreas(d: Int16Array, at: { i: number }, na: number) {
+  const fp: number[] = [], fk: number[] = [], lp: number[] = [];
+  const y = STREET_Y + 0.012;
+  for (let a = 0; a < na; a++) {
+    const n = d[at.i], kind = d[at.i + 1];
+    const pts: Vector2[] = [];
+    for (let p = 0; p < n; p++) pts.push(new Vector2(d[at.i + 2 + p * 2] * k, d[at.i + 3 + p * 2] * k));
+    at.i += 2 + n * 2;
+    for (const f of ShapeUtils.triangulateShape(pts, [])) for (const p of f) { fp.push(pts[p].x, y, pts[p].y); fk.push(kind); }
+    pts.forEach((p, j) => { const q = pts[(j + 1) % n]; lp.push(p.x, y, p.y, q.x, y, q.y); });
+  }
+  const areas = new BufferGeometry();
+  areas.setAttribute('position', new Float32BufferAttribute(fp, 3));
+  areas.setAttribute('aKind', new Float32BufferAttribute(fk, 1));
+  const areaLines = new BufferGeometry();
+  areaLines.setAttribute('position', new Float32BufferAttribute(lp, 3));
+  return { areas, areaLines };
+}
+
+/** Mapped trees as plain model-maker's trees. Positions are real; sizes are
+ *  stand-ins, 7 to 12 m tall. One in the line of sight to the pipes is left out. */
+function readTrees(d: Int16Array, at: { i: number }, nt: number) {
+  const pos: number[] = [];
+  const add = (g: BufferGeometry, y: number, r: number, h: number) => {
+    const p = (g.index ? g.toNonIndexed() : g).attributes.position;
+    for (let j = 0; j < p.count; j++) pos.push(p.getX(j) * r, y + p.getY(j) * h, p.getZ(j) * r);
+  };
+  add(new IcosahedronGeometry(1, 1), 0.64, 0.30, 0.36);
+  add(new CylinderGeometry(1, 1, 1, 4, 1, true), 0.16, 0.022, 0.32);
+  const t: number[] = [];
+  for (let j = 0; j < nt; j++, at.i += 2) {
+    const x = d[at.i] * k, z = d[at.i + 1] * k;
+    if (x > -9 && x < PIT.x1 + 1.6 && z > PIT.z0 - 0.5 && z < 9) continue;
+    t.push(x, z, Math.abs(Math.sin(j * 91.7) * 4375.5) % 1);
+  }
+  const g = new InstancedBufferGeometry();
+  g.setAttribute('position', new Float32BufferAttribute(pos, 3));
+  g.setAttribute('aTree', new InstancedBufferAttribute(new Float32Array(t), 3));
+  g.instanceCount = t.length / 3;
+  return g;
 }
 
 const k = 0.25 / UNIT_M;
@@ -173,6 +217,7 @@ const roadMaterial = () => new ShaderMaterial({
  *  the middle of the view, where the network is, and close to the camera. */
 const LENS = /* glsl */ `
   uniform vec2 uRes; uniform vec4 uLens;
+  float rim(vec2 p) { return 1.0 - smoothstep(${(270/8).toFixed(1)}, ${(395/8).toFixed(1)}, length(p)); }
   float lens() { vec2 p = (gl_FragCoord.xy / uRes - uLens.xy) / uLens.zw; return mix(0.30, 1.0, smoothstep(0.45, 1.10, length(p))); }
 `;
 const lensUniforms = () => ({ uRes: { value: new Vector2(1, 1) }, uLens: { value: new Vector4(0.5, 0.42, 0.30, 0.34) } });
@@ -182,31 +227,83 @@ const setRes = (gl: WebGLRenderer, _s: unknown, _c: unknown, _g: unknown, materi
 const glassMaterial = () => new ShaderMaterial({
   side: DoubleSide, transparent: true, depthWrite: false,
   uniforms: lensUniforms(),
-  vertexShader: buildingMaterial().vertexShader,
+  vertexShader: buildingMaterial().vertexShader.replace('void main() {', 'varying vec2 vP; void main() { vP = position.xz;'),
   fragmentShader: /* glsl */ `
-    varying vec2 vWall; varying vec3 vInfo; varying vec3 vN; varying float vD; ${LENS}
+    varying vec2 vWall; varying vec3 vInfo; varying vec3 vN; varying float vD; varying vec2 vP; ${LENS}
+    float h1(vec3 p) { return fract(sin(dot(p, vec3(12.99, 78.23, 37.72))) * 43758.55); }
     void main() {
-      float a = 0.035;
+      vec3 col = vec3(0.20, 0.50, 0.90);
+      float a = 0.10;
       if (vN.y < 0.9) {
         float e = min(vWall.x, vInfo.x - vWall.x), t = min(vInfo.y - vWall.y, vWall.y);
         float line = max(1.0 - smoothstep(0.0, fwidth(vWall.x) * 1.3, e), 1.0 - smoothstep(0.0, fwidth(vWall.y) * 1.3, t));
         float f = abs(fract(vWall.y / 3.2 - 0.5) - 0.5) * 3.2;
         float storey = (1.0 - smoothstep(0.0, fwidth(vWall.y) * 1.2, f)) * clamp(1.2 - fwidth(vWall.y), 0.0, 1.0);
-        a = 0.07 + line * 0.80 + storey * 0.18;
+        float up = clamp(vWall.y / max(vInfo.y, 1.0), 0.0, 1.0);
+        a = 0.06 + 0.12 * up * up + line * 0.75 + storey * 0.14;
+        // The same windows as the solid city, on the walls that face the viewer.
+        if (gl_FrontFacing) {
+          vec2 cell = vec2(vWall.x / 2.4, vWall.y / 3.2), f2 = fract(cell), w = fwidth(cell);
+          float sharp = clamp(1.3 - max(w.x, w.y) * 1.6, 0.0, 1.0);
+          float win = step(0.28, f2.x) * step(f2.x, 0.72) * step(0.30, f2.y) * step(f2.y, 0.80);
+          float on = step(0.62, h1(vec3(floor(cell), floor(vInfo.z * 97.0))));
+          vec3 lamp = mix(vec3(0.45, 0.72, 1.0), vec3(0.95, 0.80, 0.55), step(0.70, h1(vec3(floor(cell).yx, vInfo.z))));
+          float lit = win * (0.10 + 0.55 * on) * sharp * smoothstep(8.0, 15.0, vD);
+          col = mix(col, lamp, lit / max(lit + a, 0.001));
+          a += lit;
+        }
       }
-      gl_FragColor = vec4(vec3(0.20, 0.50, 0.90), min(a * lens(), 0.85) * smoothstep(4.0, 11.0, vD));
+      gl_FragColor = vec4(col, min(a * lens(), 0.85) * rim(vP) * smoothstep(4.0, 11.0, vD));
+      #include <colorspace_fragment>
+    }`,
+});
+/** Parkland, pitches and water. Blue-grey on purpose: green means warm pipes. */
+const areaMaterial = (line: boolean) => new ShaderMaterial({
+  side: DoubleSide, transparent: true, depthWrite: false,
+  uniforms: lensUniforms(),
+  vertexShader: `${line ? '' : 'attribute float aKind;'} varying float vK; varying float vD; varying vec2 vP;
+    void main() { vK = ${line ? '0.0' : 'aKind'}; vP = position.xz; vec4 mv = modelViewMatrix * vec4(position, 1.0); vD = -mv.z; gl_Position = projectionMatrix * mv; }`,
+  fragmentShader: `varying float vK; varying float vD; varying vec2 vP; ${LENS}
+    void main() {
+      vec3 col = vK > 1.5 ? vec3(0.16, 0.50, 0.85) : vec3(0.30, 0.48, 0.62);
+      float a = ${line ? '0.55' : 'vK > 1.5 ? 0.34 : vK > 0.5 ? 0.20 : 0.15'};
+      float l = lens();
+      gl_FragColor = vec4(col, a * l * l * rim(vP) * smoothstep(4.0, 11.0, vD));
+      #include <colorspace_fragment>
+    }`,
+});
+const treeMaterial = () => new ShaderMaterial({
+  // Writes depth, so crowns hide each other instead of piling up like bubbles.
+  transparent: true, depthWrite: true,
+  uniforms: lensUniforms(),
+  vertexShader: `attribute vec3 aTree; varying vec3 vW; varying float vD; varying vec2 vP; varying float vH;
+    void main() {
+      float tall = mix(7.0, 12.0, aTree.z) / ${UNIT_M.toFixed(1)}, turn = aTree.z * 40.0;
+      vec3 q = position; q.xz = mat2(cos(turn), sin(turn), -sin(turn), cos(turn)) * q.xz * (0.85 + 0.3 * fract(turn));
+      vec3 p = vec3(aTree.x, ${(STREET_Y + 0.02).toFixed(3)}, aTree.y) + q * tall;
+      vP = aTree.xy; vH = position.y; vW = p;
+      vec4 mv = modelViewMatrix * vec4(p, 1.0); vD = -mv.z; gl_Position = projectionMatrix * mv;
+    }`,
+  fragmentShader: `varying vec3 vW; varying float vD; varying vec2 vP; varying float vH; ${LENS}
+    void main() {
+      vec3 n = normalize(cross(dFdx(vW), dFdy(vW)));
+      float light = 0.5 + 0.5 * dot(n, normalize(vec3(-0.5, 0.75, 0.45)));
+      vec3 col = mix(vec3(0.020, 0.055, 0.095), vec3(0.085, 0.190, 0.295), light * light) * (0.55 + 0.55 * vH);
+      float a = 0.80 * lens() * rim(vP) * smoothstep(9.0, 17.0, vD);
+      if (a < 0.03) discard;
+      gl_FragColor = vec4(col, a);
       #include <colorspace_fragment>
     }`,
 });
 const glassRoadMaterial = () => new ShaderMaterial({
   side: DoubleSide, transparent: true, depthWrite: false,
   uniforms: lensUniforms(),
-  vertexShader: roadMaterial().vertexShader,
-  fragmentShader: `varying vec2 vR; varying float vD; ${LENS}
+  vertexShader: roadMaterial().vertexShader.replace('void main() {', 'varying vec2 vP; void main() { vP = position.xz;'),
+  fragmentShader: `varying vec2 vR; varying float vD; varying vec2 vP; ${LENS}
     void main() {
       float x = abs(vR.x), w = fwidth(vR.x) * 1.3;
-      float a = 0.05 + 0.5 * (1.0 - smoothstep(0.0, w, 1.0 - x));
-      gl_FragColor = vec4(vec3(0.20, 0.50, 0.90), min(a * lens(), 0.85) * smoothstep(4.0, 11.0, vD));
+      float a = 0.16 + 0.42 * (1.0 - smoothstep(0.0, w, 1.0 - x)) * clamp(1.4 - w * 2.0, 0.0, 1.0);
+      gl_FragColor = vec4(vec3(0.20, 0.50, 0.90), min(a * lens(), 0.85) * rim(vP) * smoothstep(4.0, 11.0, vD));
       #include <colorspace_fragment>
     }`,
 });
@@ -358,8 +455,8 @@ const DEEP = FLOOR_Y;
 
 export function Ground() {
   const raw = useLoader(FileLoader, CITY_URL, (l) => l.setResponseType('arraybuffer')) as unknown as ArrayBuffer;
-  const { buildings, roads, glass, glassRoads } = useMemo(() => decode(raw), [raw]);
-  const m = useMemo(() => ({ building: buildingMaterial(), glass: glassMaterial(), glassRoad: glassRoadMaterial(), road: roadMaterial(), street: streetMaterial(), sky: skyMaterial(), earth: earthMaterial(), floor: floorMaterial() }), []);
+  const { buildings, roads, glass, glassRoads, areas, areaLines, trees } = useMemo(() => decode(raw), [raw]);
+  const m = useMemo(() => ({ building: buildingMaterial(), glass: glassMaterial(), glassRoad: glassRoadMaterial(), area: areaMaterial(false), areaLine: areaMaterial(true), tree: treeMaterial(), road: roadMaterial(), street: streetMaterial(), sky: skyMaterial(), earth: earthMaterial(), floor: floorMaterial() }), []);
   const ruler = useRulerTexture();
   const p = (x: number, z: number) => new Vector3(x, STREET_Y + 0.015, z);
   return (
@@ -368,6 +465,9 @@ export function Ground() {
       <mesh geometry={buildings} material={m.building} userData={NO_GLOW} raycast={noRaycast} frustumCulled={false} />
       <mesh geometry={glass} material={m.glass} userData={NO_GLOW} raycast={noRaycast} frustumCulled={false} renderOrder={6} onBeforeRender={setRes} />
       <mesh geometry={glassRoads} material={m.glassRoad} userData={NO_GLOW} raycast={noRaycast} frustumCulled={false} renderOrder={5} onBeforeRender={setRes} />
+      <mesh geometry={areas} material={m.area} userData={NO_GLOW} raycast={noRaycast} frustumCulled={false} renderOrder={4.2} onBeforeRender={setRes} />
+      <lineSegments geometry={areaLines} material={m.areaLine} userData={NO_GLOW} raycast={noRaycast} frustumCulled={false} renderOrder={4.4} onBeforeRender={setRes} />
+      <mesh geometry={trees} material={m.tree} userData={NO_GLOW} raycast={noRaycast} frustumCulled={false} renderOrder={5.5} onBeforeRender={setRes} />
       <mesh geometry={roads} material={m.road} userData={NO_GLOW} raycast={noRaycast} frustumCulled={false} />
       {([[-FAR, FAR, -FAR, PIT.z0], [PIT.x1, FAR, PIT.z0, PIT.z1]] as const).map(([x0, x1, z0, z1], i) => (
         <mesh key={i} position={[(x0 + x1) / 2, STREET_Y, (z0 + z1) / 2]} rotation={[-Math.PI / 2, 0, 0]} material={m.street} userData={NO_GLOW} raycast={noRaycast}>

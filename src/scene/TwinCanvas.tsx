@@ -133,7 +133,7 @@ function CameraRig({
     if (controls.current) {
       controls.current.target.copy(CENTER);
       controls.current.minDistance = dist * 0.5;
-      controls.current.maxDistance = dist * 1.35;
+      controls.current.maxDistance = dist * 1.2;
       controls.current.update();
     }
     // `interactive` remounts the controls, so they need their target and limits
@@ -250,7 +250,7 @@ export function TwinCanvas({
             enableDamping
             dampingFactor={0.08}
             autoRotate={false}
-            minPolarAngle={MathUtils.degToRad(58)}
+            minPolarAngle={MathUtils.degToRad(62)}
             maxPolarAngle={MathUtils.degToRad(86)}
             minAzimuthAngle={defaultAzimuth - MathUtils.degToRad(28)}
             maxAzimuthAngle={defaultAzimuth + MathUtils.degToRad(28)}
