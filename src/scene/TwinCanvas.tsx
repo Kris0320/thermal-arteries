@@ -87,7 +87,16 @@ function directionFor(azimuthDeg: number, elevationDeg: number) {
  *  the shipped implementation (no duplicated maths in tests). */
 export const __framing = { FOV, BOUNDS, CENTER, CORNERS, fitDistance, orientationFor, directionFor };
 
-function CameraRig({ controls }: { controls: React.MutableRefObject<any> }) {
+/** Must be rendered AFTER <OrbitControls>: refs attach in tree order, so any
+ *  earlier and `controls.current` is still null here on mount, leaving the
+ *  orbit target at the origin and the zoom limits unset until a resize. */
+function CameraRig({
+  controls,
+  interactive,
+}: {
+  controls: React.MutableRefObject<any>;
+  interactive: boolean;
+}) {
   const camera = useThree((s) => s.camera) as PerspectiveCamera;
   const { width, height } = useThree((s) => s.size);
   const framed = useRef(false);
@@ -120,7 +129,9 @@ function CameraRig({ controls }: { controls: React.MutableRefObject<any> }) {
       controls.current.maxDistance = dist * 1.8;
       controls.current.update();
     }
-  }, [camera, width, height, controls]);
+    // `interactive` remounts the controls, so they need their target and limits
+    // again; it also returns an inert plate to a full, unzoomed framing.
+  }, [camera, width, height, controls, interactive]);
 
   return null;
 }
@@ -153,11 +164,17 @@ function usePrefersReducedMotion() {
 
 /** Keeps damped orbit responsive without a permanent render loop cost. */
 function ControlsTick({ controls }: { controls: React.MutableRefObject<any> }) {
-  useFrame(() => controls.current?.update());
+  // Priority −1: settle the camera before LabelLayer projects from it.
+  useFrame(() => controls.current?.update(), -1);
   return null;
 }
 
-export function TwinCanvas() {
+/**
+ * `interactive={false}` makes the plate an inert exhibit: no orbit controls (so
+ * a touch drag scrolls the page), no raycasting or picking, still route collars
+ * instead of travelling bands, and DPR 1. Selection made elsewhere still shows.
+ */
+export function TwinCanvas({ interactive = true }: { interactive?: boolean } = {}) {
   const controls = useRef<any>(null);
   const visible = useDocumentVisible();
   const reducedMotion = usePrefersReducedMotion();
@@ -179,7 +196,7 @@ export function TwinCanvas() {
   return (
     <Canvas
       camera={{ fov: FOV, position: [7, 5, 8] }}
-      dpr={[1, dprCap]}
+      dpr={interactive ? [1, dprCap] : 1}
       frameloop={visible ? 'always' : 'never'}
       // `default` (not `high-performance`): on dual-GPU Macs the latter forces
       // the discrete card. This scene is ~40 meshes with no post-processing, so
@@ -196,22 +213,26 @@ export function TwinCanvas() {
       <directionalLight position={[-7, 4, -5]} intensity={0.3} />
       <directionalLight position={[-2, 3.5, -8]} intensity={0.22} />
 
-      <CameraRig controls={controls} />
-      <TwinScene reducedMotion={reducedMotion} />
+      <TwinScene reducedMotion={reducedMotion} interactive={interactive} />
 
-      <OrbitControls
-        ref={controls}
-        makeDefault
-        enablePan={false}
-        enableDamping
-        dampingFactor={0.08}
-        autoRotate={false}
-        minPolarAngle={MathUtils.degToRad(15)}
-        maxPolarAngle={MathUtils.degToRad(68)}
-        minAzimuthAngle={defaultAzimuth - MathUtils.degToRad(80)}
-        maxAzimuthAngle={defaultAzimuth + MathUtils.degToRad(80)}
-      />
-      <ControlsTick controls={controls} />
+      {interactive && (
+        <>
+          <OrbitControls
+            ref={controls}
+            makeDefault
+            enablePan={false}
+            enableDamping
+            dampingFactor={0.08}
+            autoRotate={false}
+            minPolarAngle={MathUtils.degToRad(15)}
+            maxPolarAngle={MathUtils.degToRad(68)}
+            minAzimuthAngle={defaultAzimuth - MathUtils.degToRad(80)}
+            maxAzimuthAngle={defaultAzimuth + MathUtils.degToRad(80)}
+          />
+          <ControlsTick controls={controls} />
+        </>
+      )}
+      <CameraRig controls={controls} interactive={interactive} />
     </Canvas>
   );
 }
