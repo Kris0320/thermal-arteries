@@ -10,7 +10,7 @@ import { useMemo, useRef } from 'react';
 import {
   BackSide, BufferGeometry, CanvasTexture, DoubleSide, FileLoader, Float32BufferAttribute,
   ShaderMaterial, ShapeUtils, SRGBColorSpace, Vector2,
-  MeshStandardMaterial,
+  MeshLambertMaterial, type MeshStandardMaterial,
   type Group, type Mesh, type MeshBasicMaterial,
 } from 'three';
 import { ARTERY_X1, ARTERY_Z, BLOCK, CROSS_X, FLOOR_Y, STREET_Y, UNIT_M, rowY } from './network';
@@ -231,10 +231,6 @@ const skyMaterial = () => new ShaderMaterial({
 
 /** Ground layers, top down. Depths are typical for inner London: made ground,
  *  river gravel, then London Clay, which is what the tube is bored through. */
-export const STRATA = [
-  { name: 'River gravel', from: 4.8, to: 9 },
-  { name: 'London Clay', from: 9, to: 32 },
-];
 const earthMaterial = (context = false) => new ShaderMaterial({
   side: DoubleSide, transparent: true,
   uniforms: { uAlpha: { value: 1 }, uLift: { value: 0 } },
@@ -311,13 +307,13 @@ function useRulerTexture() {
     g.beginPath();
     g.moveTo(x, 0);
     g.lineTo(x, y(32));
-    for (let m = 0; m <= 32; m += 2) { g.moveTo(x, y(m)); g.lineTo(x - (m % 10 ? 9 : 24), y(m)); }
+    for (let m = 0; m <= 32; m += 2) { g.moveTo(x, y(m)); g.lineTo(x - (m % 10 ? 7 : 14), y(m)); }
     g.stroke();
-    g.font = '650 38px "Hanken Grotesk Variable", Helvetica, sans-serif';
-    [10, 20, 30].forEach((m) => g.fillText(`${m} m`, x - 36, y(m)));
-    g.font = '550 31px "Hanken Grotesk Variable", Helvetica, sans-serif';
+    g.font = '650 32px "Hanken Grotesk Variable", Helvetica, sans-serif';
+    [10, 20, 30].forEach((m) => g.fillText(`${m} m`, x - 20, y(m)));
+    g.font = '550 28px "Hanken Grotesk Variable", Helvetica, sans-serif';
     g.fillStyle = 'rgba(190,210,228,0.8)';
-    STRATA.forEach((s) => g.fillText(s.name, x - 36, y(s.name === 'London Clay' ? 14.5 : (s.from + s.to) / 2)));
+    g.fillText('London Clay', x - 20, y(14.5)); // the gravel above it is hidden by the slab's edge
     const t = new CanvasTexture(c);
     t.colorSpace = SRGBColorSpace;
     t.anisotropy = 8;
@@ -339,7 +335,7 @@ function Rim({ y, color = EDGE, sides = [0, 1, 2, 3] }: { y: number; color?: str
 }
 
 /** The ruler's wall is seen at a slant, so the print is widened to match. */
-const STRETCH = 1.6;
+const STRETCH = 1.35;
 const POSTS = [BLOCK.x0, BLOCK.x1].flatMap((x) => [BLOCK.z0, BLOCK.z1].map((z) => [x, z] as const));
 
 function Block() {
@@ -422,7 +418,7 @@ function useCity() {
 
 function City() {
   const { buildings, roads, trees } = useCity();
-  const m = useMemo(() => ({ building: buildingMaterial(), road: roadMaterial('city'), ground: groundMaterial('city'), tree: new MeshStandardMaterial({ vertexColors: true, roughness: 0.95 }), sky: skyMaterial() }), []);
+  const m = useMemo(() => ({ building: buildingMaterial(), road: roadMaterial('city'), ground: groundMaterial('city'), tree: new MeshLambertMaterial({ vertexColors: true }), sky: skyMaterial() }), []);
   // Open, the plates stand in front of the city, so it steps back a little.
   useFrame(() => { m.building.uniforms.uDim.value = 1 - 0.35 * layers.open; });
   return (

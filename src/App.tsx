@@ -1,6 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import { SceneBoundary } from './ui/SceneBoundary';
-import { AssetDock, Directives, EstateFeed, Metrics, OperationalHistory, TopBar } from './panels';
+import { AssetDock, Directives, EstateFeed, Metrics, OperationalHistory, TopBar, ViewControls } from './panels';
 
 // The 3D bundle is by far the heaviest part; the panels should not wait for it.
 const TwinCanvas = lazy(() => import('./scene/TwinCanvas').then((m) => ({ default: m.TwinCanvas })));
@@ -9,7 +9,7 @@ const TwinCanvas = lazy(() => import('./scene/TwinCanvas').then((m) => ({ defaul
  *  Keep in step with the widths in index.css. */
 function insetsFor(w: number) {
   if (w < 1024) return { x: 0, top: 0, bottom: 0 };
-  return { x: w < 1280 ? 262 : 322, top: 84, bottom: 138 };
+  return { x: w < 1280 ? 262 : 322, top: 84, bottom: 66 };
 }
 
 function useInsets() {
@@ -51,6 +51,7 @@ export default function App() {
         <EstateFeed />
       </div>
       <AssetDock expanded={expanded} onExpand={() => setExpanded((v) => !v)} />
+      <ViewControls />
       <a className="credit" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">
         © OpenStreetMap contributors
       </a>

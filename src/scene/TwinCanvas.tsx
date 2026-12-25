@@ -15,6 +15,7 @@ import { Bloom } from './Bloom';
 import { TwinScene } from './TwinScene';
 import { BLOCK, FLOOR_Y, STREET_Y } from './network';
 import { layers, lift } from './layers';
+import { view } from './view';
 
 const FOV = 36;
 
@@ -90,7 +91,9 @@ function CameraRig({
   controls,
   interactive,
   insets,
+  instant,
 }: {
+  instant: boolean;
   insets: Insets;
   controls: React.MutableRefObject<any>;
   interactive: boolean;
@@ -107,7 +110,7 @@ function CameraRig({
   const fit = (open: number, dir: Vector3) => {
     const b = boundsAt(open);
     const center = b.getCenter(new Vector3());
-    return { center, dist: fitDistance(freeW / freeH, dir, cornersOf(b, center)) * (height / freeH) * 0.98 * (freeW < 640 ? 1 + 0.28 * open : 1) }; // narrow: room for the layer names
+    return { center, dist: fitDistance(freeW / freeH, dir, cornersOf(b, center)) * (height / freeH) * 0.98 * (1 + (freeW < 640 ? 0.28 : 0.1) * open) }; // room for the layer names
   };
   const limits = (dist: number) => {
     if (!controls.current) return;
@@ -153,6 +156,42 @@ function CameraRig({
     camera.position.setFromSpherical(off).add(target);
     camera.lookAt(target);
     seen.current = layers.open;
+  }, -2);
+
+  // Zoom and reset buttons: glide to the asked view, unless the hand takes over.
+  const move = useRef<{ t: number; from: Spherical; to: Spherical; a: Vector3; b: Vector3 } | null>(null);
+  useEffect(() => {
+    const c = controls.current;
+    const stop = () => { move.current = null; };
+    c?.addEventListener('start', stop);
+    return () => c?.removeEventListener('start', stop);
+  }, [controls, interactive]);
+  useFrame((_, dt) => {
+    const c = controls.current;
+    if (!c || layers.open !== layers.target) return; // the opening moves the camera itself
+    if (view.command) {
+      const from = new Spherical().setFromVector3(camera.position.clone().sub(c.target));
+      const to = from.clone(), b = c.target.clone();
+      if (view.command === 'home') {
+        const dir = directionFor(AZIMUTH, elevationAt(layers.open)), f = fit(layers.open, dir);
+        to.setFromVector3(dir.multiplyScalar(f.dist));
+        b.copy(f.center);
+      } else {
+        const goal = move.current?.to.radius ?? from.radius; // presses add up
+        to.radius = MathUtils.clamp(goal * (view.command === 'in' ? 0.78 : 1 / 0.78), c.minDistance, c.maxDistance);
+      }
+      move.current = { t: 0, from, to, a: c.target.clone(), b };
+      view.command = null;
+    }
+    const m = move.current;
+    if (!m) return;
+    m.t = instant ? 1 : Math.min(1, m.t + Math.min(dt, 0.05) / 0.45);
+    const e = 1 - Math.pow(1 - m.t, 3);
+    const at = new Spherical(MathUtils.lerp(m.from.radius, m.to.radius, e), MathUtils.lerp(m.from.phi, m.to.phi, e), MathUtils.lerp(m.from.theta, m.to.theta, e));
+    c.target.lerpVectors(m.a, m.b, e);
+    camera.position.setFromSpherical(at).add(c.target);
+    camera.lookAt(c.target);
+    if (m.t === 1) move.current = null;
   }, -2);
 
   return null;
@@ -227,12 +266,20 @@ export function TwinCanvas({
   // On desktop the canvas is the whole window, so cap the buffer itself.
   const [bloom] = useState(() => window.innerWidth >= 1024);
   const [dprCap, setDprCap] = useState(dprForWindow);
-  // Busy or slower machine: trade resolution for smoothness, and take it back later.
+  // Busy or slower machine: trade resolution for smoothness. One way only: every
+  // change rebuilds the buffers, and going back and forth is itself a stutter.
+  // Watched once loading has settled, which would otherwise count as slow.
   const [quality, setQuality] = useState(1);
   useEffect(() => {
     const on = () => setDprCap(dprForWindow());
     window.addEventListener('resize', on);
     return () => window.removeEventListener('resize', on);
+  }, []);
+
+  const [settled, setSettled] = useState(false);
+  useEffect(() => {
+    const t = setTimeout(() => setSettled(true), 4000);
+    return () => clearTimeout(t);
   }, []);
 
   const defaultAzimuth = MathUtils.degToRad(AZIMUTH);
@@ -275,18 +322,14 @@ export function TwinCanvas({
           <ControlsTick controls={controls} />
         </>
       )}
-      <CameraRig controls={controls} interactive={interactive} insets={insets} />
-      {interactive && (
+      <CameraRig instant={reducedMotion} controls={controls} interactive={interactive} insets={insets} />
+      {interactive && settled && (
         <PerformanceMonitor
-          factor={1}
-          step={0.34}
-          flipflops={4}
-          bounds={() => [36, 54]}
-          onChange={({ factor }) => setQuality(factor)}
-          onFallback={() => setQuality(0)}
+          bounds={() => [34, 1000]}
+          onDecline={() => setQuality((q) => Math.max(0, q - 0.34))}
         />
       )}
-      {bloom && <Bloom />}
+      <Bloom glow={bloom} />
       <FirstFrame onReady={onReady} />
     </Canvas>
   );

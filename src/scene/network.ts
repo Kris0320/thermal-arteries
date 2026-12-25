@@ -138,6 +138,8 @@ export const FARM_ANCHORS: FarmAnchor[] = [
   { id: 'farm-3', base: [FARM_X[2], PIPE_Y, 0], riserTop: STREET_Y },
 ];
 
+/** The battery: four upright tanks in a row, 13 m tall, on the store's floor. */
+export const TANKS = { x: -4.55, z: [-1.05, -0.35, 0.35, 1.05], r: 0.29, h: 1.6 } as const;
 export const BATTERY_ANCHOR: [number, number, number] = [BATTERY_X, PIPE_Y + 0.06, 0];
 export const ESTATE_ANCHOR: [number, number, number] = [ESTATE_X, STREET_Y, 0];
 

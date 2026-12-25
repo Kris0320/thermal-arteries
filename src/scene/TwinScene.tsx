@@ -7,9 +7,9 @@
 // dense and additive, which read as a glowing circuit board and buried the
 // thermal layer they sit on. The pipe material is now unambiguously the
 // primary layer; routing is a sparse travelling highlight over it.
-import { useFrame, useThree, type ThreeEvent } from '@react-three/fiber';
+import { useFrame, useThree } from '@react-three/fiber';
 import { Html } from '@react-three/drei';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   AdditiveBlending,
   BackSide,
@@ -17,15 +17,11 @@ import {
   Color,
   Quaternion,
   RepeatWrapping,
-  SRGBColorSpace,
   ShaderMaterial,
   FrontSide,
-  Plane,
   Vector3,
-  type Group,
   type Texture,
 } from 'three';
-import { SCENE_TOKENS } from '../ui/tokens';
 import { useTwin, type AssetId } from '../state/twinStore';
 import { selectHeatDestination } from '../state/selectors';
 import {
@@ -33,7 +29,6 @@ import {
   JUNCTIONS,
   FARM_ANCHORS,
   BATTERY_ANCHOR,
-  ESTATE_ANCHOR,
   ROUTE_EDGES,
   PIPE_Y,
   PIPE_R,
@@ -41,8 +36,8 @@ import {
   BATTERY_X,
   ESTATE_X,
   FLOOR_Y,
+  TANKS,
   STREET_Y,
-  TRAIN,
   rowY,
   ARTERY_X0,
   ARTERY_X1,
@@ -54,18 +49,13 @@ import { segmentTempC, thermalColor } from './thermal';
 import { LabelLayer, type LabelEntry } from './LabelLayer';
 import { Ground } from './Ground';
 import { Street } from './Street';
+import { BatteryVessel, ESTATE_BLOCKS, Estate, FarmTower, Shadows, Train, type NodeCommonProps } from './Nodes';
 import { Layer, Stretch } from './Layer';
 import { layers, lift, stepLayers, type LayerName } from './layers';
 
 /** Structural, non-semantic. Hue is reserved for state, so nodes stay neutral. */
 const STRUCT = '#C9D8E6';
 const STRUCT_DIM = '#6F8499';
-const STRUCT_DEEP = '#3C4E61';
-const BRICK = '#8FA9C2';
-const PLANT = '#A9C08F';
-const EMPHASIS = SCENE_TOKENS.accent;
-/** Hover sits between rest and selected, so pointing never looks like picking. */
-const HOVER = '#FFFFFF';
 /** Travelling highlight: white, added over the hue, so it blooms. */
 const ROUTE_INK = '#FFFFFF';
 
@@ -177,42 +167,8 @@ const RUN_ONS: { source: string; edge: PipeEdge }[] = [0, 2].flatMap((row) => {
     { source: `artery-${row}-2`, edge: run(`on-e-${row}`, ARTERY_X1, BLOCK.x1) },
   ];
 });
-/** Trains run through the block and are cut off cleanly at its faces. */
-const CUT = [new Plane(new Vector3(1, 0, 0), -BLOCK.x0), new Plane(new Vector3(-1, 0, 0), BLOCK.x1)];
 /** The outer arteries are running tunnels, so their glass is clearer. */
 const TUNNEL_GLASS = 0.3;
-
-/** A tube train at true size. Scale cue and life only; it carries no data. */
-function Train({ row, still }: { row: number; still: boolean }) {
-  const ref = useRef<Group>(null);
-  const dir = row === 0 ? 1 : -1;
-  const x0 = BLOCK.x0 - 4, x1 = BLOCK.x1 + TRAIN.length + 4;
-  const start = row === 0 ? 1.4 : 9;
-  useFrame((_, dt) => {
-    if (still || !ref.current) return;
-    let x = ref.current.position.x + dir * Math.min(dt, 0.1) * 1.25; // about 36 km/h
-    if (x > x1) x = x0;
-    if (x < x0) x = x1;
-    ref.current.position.x = x;
-  });
-  const car = TRAIN.length / TRAIN.cars;
-  const { width: w, height: h } = TRAIN;
-  return (
-    <group ref={ref} position={[start, rowY(ARTERY_Z[row]) - 0.015, ARTERY_Z[row]]}>
-      {Array.from({ length: TRAIN.cars }, (_, i) => (
-        <group key={i} position={[-(i + 0.5) * car, 0, 0]}>
-          <mesh><boxGeometry args={[car * 0.965, h * 0.92, w * 0.9]} /><meshStandardMaterial color="#8CA0B4" roughness={0.5} metalness={0.3} clippingPlanes={CUT} /></mesh>
-          {/* six window bays a car, both sides */}
-          {Array.from({ length: 6 }, (_, k) => (
-            <mesh key={k} position={[(k - 2.5) * car * 0.155, h * 0.1, 0]}>
-              <boxGeometry args={[car * 0.115, h * 0.3, w * 0.92]} /><meshBasicMaterial color="#FFF3DC" clippingPlanes={CUT} />
-            </mesh>
-          ))}
-        </group>
-      ))}
-    </group>
-  );
-}
 
 // ── Flow band: ROUTING MOTION only — the SECONDARY layer ──────────────────
 function FlowBand({
@@ -253,6 +209,14 @@ function FlowBand({
     </mesh>
   );
 }
+
+/** Where things stand on the street, and on the store's floor. */
+const STREET_PADS: [number, number, number, number, number][] = [
+  ...FARM_ANCHORS.map((f): [number, number, number, number, number] => [f.base[0], f.base[2], 1.4, 1.05, 0.4]),
+  ...ESTATE_BLOCKS.map((b): [number, number, number, number, number] => [ESTATE_X + b.x, b.z, b.w, b.d, 0.45]),
+  [1.35, -2.55, 2.4, 0.8, 0.3],
+];
+const STORE_PADS: [number, number, number, number, number][] = [[TANKS.x, 0, 0.8, 2.95, 0.45]];
 
 /** Uprights between layers: shaft, and the routing cue that travels in it. */
 interface Riser { id: string; x: number; z: number; y0: number; from: LayerName; y1: number; to: LayerName }
@@ -305,227 +269,6 @@ function RouteMarker({ edge }: { edge: PipeEdge }) {
       />
       <meshBasicMaterial color={ROUTE_INK} transparent opacity={0.4} depthWrite={false} />
     </mesh>
-  );
-}
-
-// ── Selection affordance: neutral, never a hue change ─────────────────────
-function SelectionRing({ y, radius }: { y: number; radius: number }) {
-  return (
-    <mesh position={[0, y, 0]} rotation={[Math.PI / 2, 0, 0]}>
-      <torusGeometry args={[radius, 0.025, 8, 56]} />
-      <meshBasicMaterial color={EMPHASIS} />
-    </mesh>
-  );
-}
-
-/** Where the heat is going right now: glowing rings that climb the node.
- *  White, never a thermal hue. With motion off they hold still. */
-function ReceivingRings({ y, radius, height, still }: { y: number; radius: number; height: number; still: boolean }) {
-  const ref = useRef<Group>(null);
-  useFrame(({ clock }) => {
-    if (still) return;
-    ref.current?.children.forEach((m, i) => {
-      if (i === 0) return;
-      const t = (clock.elapsedTime * 0.28 + i / 2) % 1;
-      m.position.y = y + t * height;
-      (m as any).material.opacity = Math.sin(t * Math.PI);
-    });
-  });
-  return (
-    <group ref={ref}>
-      {[0, 1, 2].map((i) => (
-        <mesh key={i} position={[0, y + (i * height) / 2, 0]} rotation={[Math.PI / 2, 0, 0]}>
-          <torusGeometry args={[radius, i ? 0.014 : 0.024, 6, 72]} />
-          <meshBasicMaterial color="#EAF5FF" transparent opacity={i ? 0.6 : 1} depthWrite={false} />
-        </mesh>
-      ))}
-    </group>
-  );
-}
-
-// ── Shared node behaviour ─────────────────────────────────────────────────
-interface NodeCommonProps {
-  selected: boolean;
-  hovered: boolean;
-  receiving: boolean;
-  still: boolean;
-  /** When false no handlers are attached at all, so r3f has nothing to raycast. */
-  interactive: boolean;
-  onSelect: () => void;
-  onHover: (v: boolean) => void;
-}
-
-const bodyTone = (c: NodeCommonProps, rest = STRUCT) =>
-  c.selected ? '#FFFFFF' : c.hovered ? HOVER : rest;
-
-function pointerHandlers(c: NodeCommonProps) {
-  if (!c.interactive) return {};
-  return {
-    onClick: (e: ThreeEvent<MouseEvent>) => {
-      e.stopPropagation();
-      c.onSelect();
-    },
-    onPointerOver: (e: ThreeEvent<PointerEvent>) => {
-      e.stopPropagation();
-      c.onHover(true);
-    },
-    onPointerOut: () => c.onHover(false),
-  };
-}
-
-// ── Farms: glasshouses at street level, on a shaft up from the tunnels ────
-/** About 11 x 8 m and four growing floors: a small building, to scale. */
-const FARM = { w: 1.35, d: 1.0, floors: 4, gap: 0.34 };
-
-function FarmTower({ anchor, supplyPct, ...c }: NodeCommonProps & { anchor: [number, number, number]; supplyPct: number }) {
-  const frame = bodyTone(c);
-  const { w, d, floors, gap } = FARM;
-  const top = floors * gap;
-  const growth = supplyPct / 100; // supply reads as crop height, not colour
-  return (
-    <group position={[anchor[0], STREET_Y, anchor[2]]} {...pointerHandlers(c)}>
-      {[-1, 1].flatMap((x) => [-1, 1].map((z) => (
-        <mesh key={`${x}${z}`} position={[(x * w) / 2, top / 2, (z * d) / 2]}>
-          <boxGeometry args={[0.035, top, 0.035]} /><meshStandardMaterial color={frame} roughness={0.6} />
-        </mesh>
-      )))}
-      {Array.from({ length: floors }, (_, i) => (
-        <group key={i} position={[0, i * gap, 0]}>
-          <mesh position={[0, 0.02, 0]}><boxGeometry args={[w, 0.035, d]} /><meshStandardMaterial color={frame} roughness={0.6} /></mesh>
-          {/* rows of crops */}
-          {[-0.36, -0.12, 0.12, 0.36].map((z) => (
-            <mesh key={z} position={[0, 0.04 + (0.05 + growth * 0.12) / 2, z * d]}>
-              <boxGeometry args={[w * 0.9, 0.05 + growth * 0.12, d * 0.13]} />
-              <meshStandardMaterial color={PLANT} emissive={PLANT} emissiveIntensity={0.25} roughness={0.95} />
-            </mesh>
-          ))}
-          {/* grow lights */}
-          <mesh position={[0, gap - 0.03, 0]}><boxGeometry args={[w * 0.92, 0.014, d * 0.92]} /><meshBasicMaterial color="#FFF6E0" /></mesh>
-        </group>
-      ))}
-      <mesh position={[0, top + 0.02, 0]}><boxGeometry args={[w + 0.05, 0.04, d + 0.05]} /><meshStandardMaterial color={frame} roughness={0.6} /></mesh>
-      <mesh position={[0, top / 2, 0]}>
-        <boxGeometry args={[w + 0.02, top, d + 0.02]} />
-        <meshBasicMaterial color="#9CCBF0" transparent opacity={0.1} depthWrite={false} />
-      </mesh>
-      {c.receiving && <ReceivingRings y={0.02} radius={1.0} height={top} still={c.still} />}
-      {c.selected && <SelectionRing y={0.03} radius={0.94} />}
-    </group>
-  );
-}
-
-// ── Battery: ribbed thermal-storage vessel on saddles ─────────────────────
-function BatteryVessel({ chargePct, ...c }: NodeCommonProps & { chargePct: number }) {
-  const body = bodyTone(c);
-  const fill = Math.max(0.03, (chargePct / 100) * 0.5);
-  return (
-    <group
-      position={BATTERY_ANCHOR}
-      {...pointerHandlers(c)}
-    >
-      {/* Horizontal storage drum. Deliberately NOT the dashboard's warning
-          amber — a healthy battery must never read as an active alarm. */}
-      <mesh rotation={[0, 0, Math.PI / 2]}>
-        <cylinderGeometry args={[0.35, 0.35, 0.9, 32]} />
-        <meshStandardMaterial color={body} roughness={0.5} metalness={0.2} />
-      </mesh>
-      {/* end caps */}
-      {[-0.47, 0.47].map((x) => (
-        <mesh key={x} position={[x, 0, 0]} rotation={[0, 0, Math.PI / 2]}>
-          <cylinderGeometry args={[0.36, 0.31, 0.08, 32]} />
-          <meshStandardMaterial color={STRUCT_DIM} roughness={0.62} metalness={0.12} />
-        </mesh>
-      ))}
-      {/* ribs */}
-      {[-0.16, 0.16].map((x) => (
-        <mesh key={x} position={[x, 0, 0]} rotation={[0, 0, Math.PI / 2]}>
-          <cylinderGeometry args={[0.365, 0.365, 0.04, 32]} />
-          <meshStandardMaterial color={STRUCT_DEEP} roughness={0.75} />
-        </mesh>
-      ))}
-      {/* saddle supports — grounds the vessel */}
-      {[-0.22, 0.22].map((x) => (
-        <mesh key={`s${x}`} position={[x, -0.28, 0]}>
-          <boxGeometry args={[0.12, 0.22, 0.42]} />
-          <meshStandardMaterial color={STRUCT_DEEP} roughness={0.78} />
-        </mesh>
-      ))}
-      {/* plinth down to the floor of the block */}
-      <mesh position={[0, (FLOOR_Y - BATTERY_ANCHOR[1] - 0.39) / 2, 0]}><boxGeometry args={[1.3, BATTERY_ANCHOR[1] - 0.39 - FLOOR_Y, 0.9]} /><meshStandardMaterial color="#3E444C" roughness={0.95} /></mesh>
-      {/* charge as a quantity band in neutral ink — not a state hue */}
-      <mesh position={[-0.3 + fill / 2, 0, 0.36]}>
-        <boxGeometry args={[fill, 0.07, 0.02]} />
-        <meshBasicMaterial color={EMPHASIS} transparent opacity={0.8} />
-      </mesh>
-      {c.receiving && <ReceivingRings y={-0.36} radius={0.78} height={0.85} still={c.still} />}
-      {c.selected && <SelectionRing y={-0.34} radius={0.68} />}
-    </group>
-  );
-}
-
-// ── Estate: housing at street level, above the end of the network ─────────
-/** 3 m storeys; four to six of them, as on many inner London estates. */
-const STOREY = 3 / 8;
-const ESTATE_BLOCKS = [
-  { x: -0.85, z: -1.6, h: 4, w: 1.3, d: 1.0 },
-  { x: 0.8, z: -1.2, h: 6, w: 1.2, d: 1.2 },
-  { x: -0.85, z: 0.15, h: 4, w: 1.3, d: 1.0 },
-  { x: 0.8, z: 0.75, h: 5, w: 1.2, d: 1.5 },
-  { x: -0.85, z: 1.85, h: 4, w: 1.3, d: 1.0 },
-].map((b) => ({ ...b, h: b.h * STOREY + 0.06 }));
-
-/** One storey of flats: lit and unlit windows, repeated along each face. */
-function useWindowTexture(): Texture {
-  return useMemo(() => {
-    const c = document.createElement('canvas');
-    c.width = 256;
-    c.height = 16;
-    const ctx = c.getContext('2d')!;
-    ctx.fillStyle = '#5F7387';
-    ctx.fillRect(0, 0, 256, 16);
-    [1, 0, 1, 1, 0, 1].forEach((lit, i) => {
-      ctx.fillStyle = lit ? '#E9D9B4' : '#1B2A3A';
-      ctx.fillRect(i * 42.6 + 9, 0, 24, 16);
-    });
-    const t = new CanvasTexture(c);
-    t.colorSpace = SRGBColorSpace;
-    t.anisotropy = 8;
-    return t;
-  }, []);
-}
-
-function Estate(c: NodeCommonProps) {
-  const windows = useWindowTexture();
-  const body = bodyTone(c, BRICK);
-  return (
-    <group position={ESTATE_ANCHOR} {...pointerHandlers(c)}>
-      <mesh position={[0, 0.012, 0]}>
-        <boxGeometry args={[3.7, 0.024, 5.2]} />
-        <meshStandardMaterial color="#16273A" roughness={1} />
-      </mesh>
-      {/* abstracted housing blocks — a civic destination, not a real development */}
-      {ESTATE_BLOCKS.map((b, i) => (
-        <group key={i} position={[b.x, 0, b.z]}>
-          <mesh position={[0, b.h / 2, 0]}>
-            <boxGeometry args={[b.w, b.h, b.d]} />
-            <meshStandardMaterial color={body} roughness={0.85} />
-          </mesh>
-          {/* window bands, one per storey */}
-          {Array.from({ length: Math.floor((b.h - 0.06) / STOREY) }).map((_, k) => (
-            <mesh key={k} position={[0, 0.21 + k * STOREY, 0]}>
-              <boxGeometry args={[b.w * 1.01, 0.15, b.d * 1.01]} />
-              <meshBasicMaterial map={windows} />
-            </mesh>
-          ))}
-          <mesh position={[0, b.h + 0.012, 0]}>
-            <boxGeometry args={[b.w * 1.04, 0.04, b.d * 1.04]} />
-            <meshStandardMaterial color="#C9D8E6" roughness={0.9} />
-          </mesh>
-        </group>
-      ))}
-      {c.receiving && <ReceivingRings y={0.03} radius={2.5} height={2} still={c.still} />}
-      {c.selected && <SelectionRing y={0.04} radius={2.36} />}
-    </group>
   );
 }
 
@@ -586,17 +329,39 @@ export function TwinScene({
     [destination],
   );
 
+  const paused = destination === 'paused';
+  const OFF = 'Autopilot is off, so no heat is being moved.';
   const labels: LabelEntry[] = [
-    ...FARM_ANCHORS.map((a, i) => ({
-      id: a.id,
-      name: `Farm ${i + 1}`,
-      value: `${(farms[i]?.tempC ?? 0).toFixed(1)}°C`,
-    })),
-    { id: 'heat-battery', name: 'Heat battery', value: `${Math.round(heatBatteryChargePct)}%` },
+    ...FARM_ANCHORS.map((a, i): LabelEntry => {
+      const temp = `${(farms[i]?.tempC ?? 0).toFixed(1)}°C`;
+      return {
+        id: a.id, name: `Farm ${i + 1}`, value: temp,
+        card: {
+          rows: [['Temperature', temp], ['Heat supply', `${Math.round(farms[i]?.heatSupplyPct ?? 0)}%`]],
+          note: paused ? OFF : destination === 'farms'
+            ? 'Heat is coming up the shaft from the tunnels. The crops grow taller as supply rises.'
+            : 'Cooling a little each quarter, because heat is going elsewhere.',
+        },
+      };
+    }),
     {
-      id: 'estate',
-      name: 'Housing estate',
+      id: 'heat-battery', name: 'Heat battery', value: `${Math.round(heatBatteryChargePct)}%`,
+      card: {
+        rows: [['Charge', `${Math.round(heatBatteryChargePct)}%`]],
+        note: paused ? OFF : destination === 'battery'
+          ? 'Taking heat from the tunnels. The lit part of the pipe loop shows how full it is.'
+          : 'Holding its charge. It fills when the goal is “Cool the trains”.',
+      },
+    },
+    {
+      id: 'estate', name: 'Housing estate',
       value: `${estateFeedCurrentTempC.toFixed(1)}°C → ${Math.round(estateFeedTargetTempC)}°C`,
+      card: {
+        rows: [['Heat now', `${estateFeedCurrentTempC.toFixed(1)}°C`], ['Target', `${Math.round(estateFeedTargetTempC)}°C`]],
+        note: paused ? OFF : destination === 'estate'
+          ? 'Taking heat from the tunnels, and closing the gap to the target each quarter.'
+          : 'Waiting for heat. Choose “Heat homes” to close the gap each quarter.',
+      },
     },
   ];
 
@@ -667,12 +432,14 @@ export function TwinScene({
 
       <Layer name="surface">
         <Street />
+        <Shadows pads={STREET_PADS} y={STREET_Y + 0.026} />
         {FARM_ANCHORS.map((a, i) => (
           <FarmTower key={a.id} anchor={a.base} supplyPct={farms[i]?.heatSupplyPct ?? 0} {...nodeProps(a.id)} />
         ))}
         <Estate {...nodeProps('estate')} />
       </Layer>
       <Layer name="store">
+        <Shadows pads={STORE_PADS} y={FLOOR_Y + 0.012} />
         <BatteryVessel chargePct={heatBatteryChargePct} {...nodeProps('heat-battery')} />
       </Layer>
       {LAYER_NAMES.map((l) => (
@@ -689,6 +456,8 @@ export function TwinScene({
         hoveredId={hovered}
         reducedMotion={reducedMotion}
         insetX={insetX}
+        onSelect={interactive ? (id) => toggle(id)() : undefined}
+        onHover={(id, v) => hoverHandler(id)(v)}
       />
     </group>
   );

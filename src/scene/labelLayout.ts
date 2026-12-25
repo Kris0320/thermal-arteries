@@ -29,6 +29,8 @@ export interface LabelInput {
   hidden: boolean;
   /** Projected silhouette of the node, which OTHER labels try not to cover. */
   body: Rect;
+  /** An opened card: stands beside its node instead of on top of it. */
+  card?: boolean;
 }
 
 export type LabelMode = 'label' | 'dot' | 'hidden';
@@ -65,6 +67,8 @@ const SLOTS: readonly (readonly [number, number])[] = [
   [0, -2],
   [1, 1],
   [-1, 1],
+  [-1, -2],
+  [0, -3],
 ];
 
 const hits = (a: Rect, b: Rect, gap: number) =>
@@ -82,6 +86,31 @@ const around = (x: number, y: number, w: number, h: number): Rect => ({
 
 const clamp = (v: number, lo: number, hi: number) => (hi < lo ? (lo + hi) / 2 : Math.min(hi, Math.max(lo, v)));
 
+/** Slots of a card, numbered after the label slots: left, right, above, below. */
+const CARD_SLOT = 100;
+const CARD_GAP = 22;
+const overlap = (a: Rect, b: Rect) =>
+  Math.max(0, Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0)) * Math.max(0, Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0));
+
+/** The side of the node where a card hides least of it and of the others. */
+function besideNode(l: LabelInput, bodies: readonly Rect[], width: number, height: number, insetX: number, previous?: number) {
+  const b = l.body, cx = (b.x0 + b.x1) / 2, cy = (b.y0 + b.y1) / 2;
+  const spots = [
+    [b.x0 - CARD_GAP - l.w / 2, cy], [b.x1 + CARD_GAP + l.w / 2, cy],
+    [cx, b.y0 - CARD_GAP - l.h / 2], [cx, b.y1 + CARD_GAP + l.h / 2],
+  ];
+  let best = { x: 0, y: 0, slot: 0 }, least = Infinity;
+  spots.forEach(([sx, sy], i) => {
+    const x = clamp(sx, insetX + EDGE_PAD + l.w / 2, width - insetX - EDGE_PAD - l.w / 2);
+    const y = clamp(sy, EDGE_PAD + l.h / 2, height - EDGE_PAD - l.h / 2);
+    const r = around(x, y, l.w, l.h);
+    // its own node counts most; the side in use has to be clearly beaten
+    const cost = overlap(r, b) * 3 + bodies.reduce((sum, o) => sum + overlap(r, o), 0) - (previous === CARD_SLOT + i ? 2500 : 0);
+    if (cost < least) { least = cost; best = { x, y, slot: CARD_SLOT + i }; }
+  });
+  return best;
+}
+
 const HIDDEN: LabelPlacement = { mode: 'hidden', x: 0, y: 0, slot: 0 };
 
 export function layoutLabels(
@@ -91,6 +120,8 @@ export function layoutLabels(
   previous?: ReadonlyMap<string, LabelPlacement>,
   /** Width on each side hidden under floating panels. */
   insetX = 0,
+  /** What an opened card should keep clear of besides the nodes. */
+  avoid: readonly Rect[] = [],
 ): Map<string, LabelPlacement> {
   const out = new Map<string, LabelPlacement>();
   const placed: Rect[] = [];
@@ -116,7 +147,14 @@ export function layoutLabels(
 
     const bodies = inputs.filter((o) => o.id !== l.id).map((o) => o.body);
     const prev = previous?.get(l.id);
-    const prevSlot = prev?.mode === 'label' ? prev.slot : 0;
+    const prevSlot = prev?.mode === 'label' && prev.slot < SLOTS.length ? prev.slot : 0;
+
+    if (l.card) {
+      const { x, y, slot: side } = besideNode(l, [...bodies, ...avoid], width, height, insetX, prev?.slot);
+      placed.push(around(x, y, l.w, l.h));
+      out.set(l.id, { mode: 'label', x, y, slot: side });
+      continue;
+    }
 
     let slot = -1;
     if (l.priority === 0) {

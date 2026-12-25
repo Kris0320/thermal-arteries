@@ -80,8 +80,9 @@ function About({ onClose }: { onClose: () => void }) {
       </p>
       <ul>
         <li>All figures are simulated. Only one network temperature is modelled; the differences between pipes are illustrative.</li>
-        <li>The buildings, streets, parks and trees are real, looking north-west from Bermondsey, from <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap</a>. Heights missing there, and all tree sizes, are estimated. A few trees in front of the pipes are left out.</li>
-        <li>Tunnels, trains, depth and buildings share one scale. The network, farms, battery and estate are fictional, and the ground layers are approximate.</li>
+        <li>The surrounding buildings, the main road and most trees are real, looking north-west from Bermondsey, from <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap</a>. Heights missing there, and all tree sizes, are estimated.</li>
+        <li>On the cut block, the farms, estate, terraced houses and two side lanes are drawn for this prototype. The tunnels, heat network and heat battery are fictional, and the ground layers are approximate.</li>
+        <li>Closed, everything shares one scale. Opening the layers enlarges the gaps between them, and moves the heat battery to its own level.</li>
         <li>In the original demo, the Revenue goal does not say where heat goes. Sending it to the farms is our reading.</li>
         <li>Turning autopilot off is an addition made for this prototype.</li>
       </ul>

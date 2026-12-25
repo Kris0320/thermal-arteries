@@ -19,7 +19,7 @@ export function EstateFeed() {
           <Plus size={18} />
         </button>
       </div>
-      <p className="note">Now {current.toFixed(1)}°C. It only moves towards the target while heat goes to homes.</p>
+      <p className="note">Now {current.toFixed(1)}°C. A new target moves it part of the way; sending heat to homes closes the gap.</p>
     </Panel>
   );
 }

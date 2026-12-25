@@ -12,7 +12,7 @@ import { useRef } from 'react';
 import { Box3, Matrix4, Ray, Vector3, type Camera } from 'three';
 import { SCENE_TOKENS } from '../ui/tokens';
 import type { AssetId } from '../state/twinStore';
-import { BATTERY_ANCHOR, ESTATE_ANCHOR, FARM_ANCHORS } from './network';
+import { BLOCK, PIPE_Y, TANKS, FLOOR_Y, ESTATE_ANCHOR, FARM_ANCHORS } from './network';
 import { layers, lift } from './layers';
 import { DOT_SIZE, layoutLabels, type LabelInput, type LabelPlacement, type Rect } from './labelLayout';
 
@@ -20,6 +20,8 @@ export interface LabelEntry {
   id: AssetId;
   name: string;
   value: string;
+  /** Shown beside the node once it is selected. */
+  card: { rows: [string, string][]; note: string };
 }
 
 // ── Node volumes ──────────────────────────────────────────────────────────
@@ -27,12 +29,14 @@ export interface LabelEntry {
 const box = (cx: number, cz: number, hx: number, hz: number, y0: number, y1: number) =>
   new Box3(new Vector3(cx - hx, y0, cz - hz), new Vector3(cx + hx, y1, cz + hz));
 
-const [BX, BY, BZ] = BATTERY_ANCHOR;
+/** The pipes: what a visitor is here to look at. */
+const TUNNELS = new Box3(new Vector3(BLOCK.x0, FLOOR_Y, -2.1), new Vector3(BLOCK.x1, PIPE_Y + 0.9, 2.1));
+
 const [EX, EY, EZ] = ESTATE_ANCHOR;
 
 const NODE_BOX = Object.fromEntries([
   ...FARM_ANCHORS.map((f) => [f.id, box(f.base[0], f.base[2], 0.68, 0.5, f.riserTop, f.riserTop + 1.4)]),
-  ['heat-battery', box(BX, BZ, 0.5, 0.36, BY - 0.42, BY + 0.38)],
+  ['heat-battery', box(TANKS.x, 0, TANKS.r, 1.35, FLOOR_Y, FLOOR_Y + TANKS.h + 0.2)],
   ['estate', box(EX, EZ, 1.5, 2.3, EY, EY + 2.4)],
 ]) as Record<AssetId, Box3>;
 
@@ -176,13 +180,32 @@ function glideTo(p: Parts, at: LabelPlacement, input: LabelInput, now: number, r
   return { ...at, x, y };
 }
 
-function writeContent(p: Parts, entry: LabelEntry, plan: LabelPlan) {
+/** The label opened into a card. Built by hand, as this layer runs outside React. */
+function writeCard(el: HTMLDivElement, entry: LabelEntry) {
+  const make = (tag: string, text?: string, ...children: HTMLElement[]) => {
+    const n = document.createElement(tag);
+    if (text) n.textContent = text;
+    n.append(...children);
+    return n;
+  };
+  const close = make('i', '×');
+  close.setAttribute('aria-hidden', 'true');
+  const card = make('div', undefined,
+    make('header', undefined, make('strong', entry.name), close),
+    make('dl', undefined, ...entry.card.rows.map(([k, v]) => make('div', undefined, make('dt', k), make('dd', v)))),
+    make('p', entry.card.note));
+  card.className = 'card';
+  el.replaceChildren(card);
+}
+
+function writeContent(p: Parts, entry: LabelEntry, plan: LabelPlan, open: boolean) {
   const el = p.box!;
   const text = plan.compact ? entry.name : `${entry.name} · ${entry.value}`;
-  const signature = `${plan.strong}|${text}`;
+  const signature = open ? JSON.stringify(entry) : `${plan.strong}|${text}`;
   if (signature === p.signature && el === p.measured) return;
-  el.textContent = text;
-  el.style.padding = plan.strong ? '5px 10px' : '4px 8px';
+  if (open) writeCard(el, entry);
+  else el.textContent = text;
+  el.style.padding = open ? '11px 13px' : plan.strong ? '5px 10px' : '4px 8px';
   el.style.fontSize = plan.strong ? '13px' : '12px';
   el.style.color = plan.strong ? SCENE_TOKENS.labelInk : SCENE_TOKENS.labelInkMuted;
   el.style.borderColor = plan.strong ? 'rgba(190,222,250,0.9)' : 'rgba(120,170,215,0.4)';
@@ -231,7 +254,11 @@ export function LabelLayer({
   hoveredId,
   reducedMotion,
   insetX,
+  onSelect,
+  onHover,
 }: {
+  onSelect?: (id: AssetId) => void;
+  onHover: (id: AssetId, over: boolean) => void;
   insetX: number;
   entries: LabelEntry[];
   selectedId: AssetId | null;
@@ -262,7 +289,7 @@ export function LabelLayer({
     camera.updateMatrixWorld();
     const { width, height } = size;
     const l = last.current;
-    const key = `${layers.open}|${width}x${height}|${insetX}|${selectedId}|${hoveredId}|${entries.map((e) => e.name + e.value).join('|')}`;
+    const key = `${layers.open}|${width}x${height}|${insetX}|${selectedId}|${hoveredId}|${entries.map((e) => e.name + e.value + e.card.rows + e.card.note).join('|')}`;
     const mounted = entries.every((e) => part(e.id).box === part(e.id).seen);
     const draw = () => {
       const now = performance.now();
@@ -290,7 +317,8 @@ export function LabelLayer({
       const p = part(e.id);
       const plan = labelPlan(e.id === focusId, width);
       const occluded = plan.show && isOccluded(e.id, camera);
-      if (plan.show) writeContent(p, e, plan);
+      const open = e.id === selectedId && plan.strong;
+      if (plan.show) writeContent(p, e, plan, open);
       l.meta.set(e.id, { strong: plan.strong, occluded });
       const { anchor, top } = LIVE_POINTS[e.id];
       const [ax, ay] = project(anchor, camera, width, height);
@@ -302,6 +330,7 @@ export function LabelLayer({
         fx,
         fy,
         w: p.w,
+        card: open,
         h: p.h,
         priority: e.id === focusId ? 0 : e.id === hoveredId ? 1 : 2,
         // An occluded label goes, unless it has focus: then it only dims, so
@@ -311,7 +340,10 @@ export function LabelLayer({
       };
     });
 
-    l.placements = layoutLabels(l.inputs, width, height, l.placements, insetX);
+    l.placements = layoutLabels(l.inputs, width, height, l.placements, insetX, [
+      projectBox(TUNNELS.clone().translate(_v.set(0, lift('tunnels'), 0)), camera, width, height),
+      { x0: 0, y0: 0, x1: width, y1: insetX ? 88 : 0 }, // the top bar
+    ]);
     draw();
   });
 
@@ -346,9 +378,21 @@ export function LabelLayer({
           <div
             ref={(el) => void (part(e.id).box = el)}
             data-label={e.id}
+            // The same choice as clicking the model, and the way in by keyboard.
+            // Stopped here, or the canvas would read it as a click on nothing.
+            role="button"
+            tabIndex={onSelect ? 0 : -1}
+            aria-pressed={selectedId === e.id}
+            onPointerDown={(ev) => ev.stopPropagation()}
+            onClick={(ev) => { ev.stopPropagation(); onSelect?.(e.id); }}
+            onKeyDown={(ev) => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); onSelect?.(e.id); } }}
+            onPointerEnter={() => onSelect && onHover(e.id, true)}
+            onPointerLeave={() => onHover(e.id, false)}
             style={{
               position: 'absolute',
               visibility: 'hidden',
+              pointerEvents: onSelect ? 'auto' : 'none',
+              cursor: 'pointer',
               width: 'max-content',
               boxSizing: 'border-box',
               borderRadius: 3,

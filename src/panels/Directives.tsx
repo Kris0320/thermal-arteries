@@ -19,6 +19,8 @@ export function Directives() {
   const destination = useTwin(selectHeatDestination);
   const setDirective = useTwin((s) => s.setDirective);
   const toggleAto = useTwin((s) => s.toggleAto);
+  const selected = useTwin((s) => s.selectedAssetId);
+  const select = useTwin((s) => s.selectAsset);
   const refs = useRef<(HTMLButtonElement | null)[]>([]);
 
   const onKey = (i: number) => (e: KeyboardEvent) => {
@@ -60,7 +62,9 @@ export function Directives() {
         <span>Autopilot</span>
         <i aria-hidden="true" />
       </button>
-      <p className="note" aria-live="polite">{DESTINATION_NOTES[destination]}</p>
+      <p className="note" aria-live="polite">{DESTINATION_NOTES[destination].map((part, i) => typeof part === 'string' ? part : (
+        <button key={i} type="button" className="place" aria-pressed={selected === part.id} onClick={() => select(selected === part.id ? null : part.id)}>{part.name}</button>
+      ))}</p>
     </Panel>
   );
 }
