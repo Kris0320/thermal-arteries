@@ -1,0 +1,294 @@
+// ── Label layer: one owner for all five asset labels ──────────────────────
+// Labels used to be five independent <Html> elements that could not see each
+// other. Here a single <Html> holds all of them and a single useFrame projects,
+// resolves and writes them together, so a frame is never drawn half-resolved.
+//
+// Everything per-frame is imperative (no React state), and the whole pass is
+// skipped while the camera, canvas size and label content are unchanged.
+import { useFrame, useThree } from '@react-three/fiber';
+import { Html } from '@react-three/drei';
+import { useRef } from 'react';
+import { Box3, Matrix4, Ray, Vector3, type Camera } from 'three';
+import { SCENE_TOKENS } from '../ui/tokens';
+import type { AssetId } from '../state/twinStore';
+import { BATTERY_ANCHOR, ESTATE_ANCHOR, FARM_ANCHORS } from './network';
+import { DOT_SIZE, layoutLabels, type LabelInput, type LabelPlacement, type Rect } from './labelLayout';
+
+export interface LabelEntry {
+  id: AssetId;
+  name: string;
+  value: string;
+}
+
+// ── Node volumes ──────────────────────────────────────────────────────────
+/** World-space box per node. Node positions are static, so these are too. */
+const box = (cx: number, cz: number, hx: number, hz: number, y0: number, y1: number) =>
+  new Box3(new Vector3(cx - hx, y0, cz - hz), new Vector3(cx + hx, y1, cz + hz));
+
+const [BX, BY, BZ] = BATTERY_ANCHOR;
+const [EX, , EZ] = ESTATE_ANCHOR;
+
+const NODE_BOX = Object.fromEntries([
+  ...FARM_ANCHORS.map((f) => [f.id, box(f.base[0], f.base[2], 0.17, 0.14, f.riserTop, 1.24)]),
+  ['heat-battery', box(BX, BZ, 0.42, 0.3, BY - 0.38, BY + 0.31)],
+  ['estate', box(EX + 0.05, EZ, 0.31, 0.56, 0, 0.82)],
+]) as Record<AssetId, Box3>;
+
+/** Label height above the node top, in world units. */
+const LABEL_RISE = 0.26;
+
+/** Label home, and the node top that the dot and leader attach to. */
+const NODE_POINTS = Object.fromEntries(
+  Object.entries(NODE_BOX).map(([id, b]) => {
+    const top = b.getCenter(new Vector3()).setY(b.max.y);
+    return [id, { top, anchor: top.clone().setY(b.max.y + LABEL_RISE) }];
+  }),
+) as Record<AssetId, { top: Vector3; anchor: Vector3 }>;
+
+// ── Projection and occlusion ──────────────────────────────────────────────
+const _v = new Vector3();
+const _hit = new Vector3();
+const _ray = new Ray();
+
+function project(p: Vector3, camera: Camera, width: number, height: number): [number, number] {
+  _v.copy(p).project(camera);
+  return [((_v.x + 1) / 2) * width, ((1 - _v.y) / 2) * height];
+}
+
+function projectBox(b: Box3, camera: Camera, width: number, height: number): Rect {
+  const r: Rect = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity };
+  for (let i = 0; i < 8; i++) {
+    _hit.set(i & 1 ? b.max.x : b.min.x, i & 2 ? b.max.y : b.min.y, i & 4 ? b.max.z : b.min.z);
+    const [x, y] = project(_hit, camera, width, height);
+    r.x0 = Math.min(r.x0, x);
+    r.y0 = Math.min(r.y0, y);
+    r.x1 = Math.max(r.x1, x);
+    r.y1 = Math.max(r.y1, y);
+  }
+  return r;
+}
+
+/**
+ * Is the top of this node hidden behind another node?
+ * Analytic ray-vs-box against the four other nodes, instead of drei's
+ * `occlude`, which raycasts every triangle mesh in the scene once per label.
+ * Pipes are left out on purpose: they lie below every node top, so from any
+ * allowed (above-horizon) camera they cannot come between it and the viewer.
+ */
+function isOccluded(id: AssetId, camera: Camera): boolean {
+  const target = NODE_POINTS[id].top;
+  _ray.origin.setFromMatrixPosition(camera.matrixWorld);
+  _ray.direction.subVectors(target, _ray.origin);
+  const reach = _ray.direction.length();
+  _ray.direction.divideScalar(reach);
+  for (const other in NODE_BOX) {
+    if (other === id) continue;
+    const hit = _ray.intersectBox(NODE_BOX[other as AssetId], _hit);
+    if (hit && hit.distanceTo(_ray.origin) < reach) return true;
+  }
+  return false;
+}
+
+// ── Label hierarchy by canvas width ───────────────────────────────────────
+type LabelPlan = { show: boolean; compact: boolean; strong: boolean };
+
+/** Exactly one label is `focused`: the selected one, else the hovered one. */
+function labelPlan(focused: boolean, width: number): LabelPlan {
+  if (width < 520) return { show: false, compact: true, strong: false }; // Pass 1 threshold preserved
+  if (focused) return { show: true, compact: false, strong: true };
+  if (width < 640) return { show: false, compact: true, strong: false }; // focus-only
+  if (width < 900) return { show: true, compact: true, strong: false }; // name only
+  return { show: true, compact: false, strong: false };
+}
+
+// ── DOM parts ─────────────────────────────────────────────────────────────
+interface Parts {
+  box?: HTMLDivElement | null;
+  dot?: HTMLDivElement | null;
+  leader?: HTMLDivElement | null;
+  /** Element the cached content and size below belong to. */
+  measured?: HTMLDivElement;
+  /** Element the last pass wrote to; a remount forces a fresh pass. */
+  seen?: HTMLDivElement;
+  /** Content + style currently in the DOM; size is only re-read when it changes. */
+  signature?: string;
+  w: number;
+  h: number;
+}
+
+function writeContent(p: Parts, entry: LabelEntry, plan: LabelPlan) {
+  const el = p.box!;
+  const text = plan.compact ? entry.name : `${entry.name} · ${entry.value}`;
+  const signature = `${plan.strong}|${text}`;
+  if (signature === p.signature && el === p.measured) return;
+  el.textContent = text;
+  el.style.padding = plan.strong ? '3px 8px' : '2px 6px';
+  el.style.fontSize = plan.strong ? '11px' : '10px';
+  el.style.color = plan.strong ? SCENE_TOKENS.labelInk : SCENE_TOKENS.labelInkMuted;
+  el.style.borderColor = plan.strong ? 'rgba(230,233,238,0.32)' : 'rgba(230,233,238,0.10)';
+  p.w = el.offsetWidth;
+  p.h = el.offsetHeight;
+  p.signature = signature;
+  p.measured = el;
+}
+
+function writePlacement(p: Parts, at: LabelPlacement, input: LabelInput, strong: boolean, occluded: boolean) {
+  const { box, dot, leader } = p as Required<Parts>;
+  const isLabel = at.mode === 'label';
+  box!.dataset.mode = at.mode;
+  // `visibility` flips at once while only opacity fades, so a label that gives
+  // way is gone in the same frame and never ghosts under its replacement.
+  box!.style.visibility = isLabel ? 'visible' : 'hidden';
+  box!.style.opacity = !isLabel ? '0' : occluded ? '0.55' : strong ? '1' : '0.82';
+  box!.style.zIndex = strong ? '3' : '2';
+  if (isLabel) {
+    box!.style.transform = `translate(${(at.x - p.w / 2).toFixed(1)}px, ${(at.y - p.h / 2).toFixed(1)}px)`;
+  }
+
+  dot!.style.visibility = at.mode === 'dot' ? 'visible' : 'hidden';
+  if (at.mode === 'dot') {
+    dot!.style.transform = `translate(${(at.x - DOT_SIZE / 2).toFixed(1)}px, ${(at.y - DOT_SIZE / 2).toFixed(1)}px)`;
+  }
+
+  // Leader only once a label has left home, to keep its owner unambiguous.
+  const moved = isLabel && Math.hypot(at.x - input.ax, at.y - input.ay) > 3;
+  leader!.style.visibility = moved ? 'visible' : 'hidden';
+  if (moved) {
+    const ex = Math.min(at.x + p.w / 2, Math.max(at.x - p.w / 2, input.fx));
+    const ey = Math.min(at.y + p.h / 2, Math.max(at.y - p.h / 2, input.fy));
+    const dx = ex - input.fx;
+    const dy = ey - input.fy;
+    leader!.style.width = `${Math.hypot(dx, dy).toFixed(1)}px`;
+    leader!.style.transform = `translate(${input.fx.toFixed(1)}px, ${input.fy.toFixed(1)}px) rotate(${Math.atan2(dy, dx).toFixed(4)}rad)`;
+  }
+}
+
+const PINNED: () => number[] = () => [0, 0];
+
+export function LabelLayer({
+  entries,
+  selectedId,
+  hoveredId,
+  reducedMotion,
+}: {
+  entries: LabelEntry[];
+  selectedId: AssetId | null;
+  hoveredId: AssetId | null;
+  reducedMotion: boolean;
+}) {
+  const size = useThree((s) => s.size);
+  const parts = useRef(new Map<AssetId, Parts>());
+  const last = useRef({
+    view: new Matrix4(),
+    projection: new Matrix4(),
+    key: '',
+    placements: new Map<string, LabelPlacement>(),
+  });
+
+  const part = (id: AssetId) => {
+    let p = parts.current.get(id);
+    if (!p) parts.current.set(id, (p = { w: 0, h: 0 }));
+    return p;
+  };
+
+  useFrame(({ camera }) => {
+    // <Html> renders into its own React root, so nodes can arrive a frame late.
+    if (!entries.every((e) => part(e.id).box && part(e.id).dot && part(e.id).leader)) return;
+
+    camera.updateMatrixWorld();
+    const { width, height } = size;
+    const l = last.current;
+    const key = `${width}x${height}|${selectedId}|${hoveredId}|${entries.map((e) => e.name + e.value).join('|')}`;
+    const mounted = entries.every((e) => part(e.id).box === part(e.id).seen);
+    if (mounted && key === l.key && l.view.equals(camera.matrixWorld) && l.projection.equals(camera.projectionMatrix)) return;
+    l.key = key;
+    for (const e of entries) part(e.id).seen = part(e.id).box!;
+    l.view.copy(camera.matrixWorld);
+    l.projection.copy(camera.projectionMatrix);
+
+    const focusId = selectedId ?? hoveredId;
+    const meta = new Map<string, { strong: boolean; occluded: boolean }>();
+
+    const inputs = entries.map((e): LabelInput => {
+      const p = part(e.id);
+      const plan = labelPlan(e.id === focusId, width);
+      const occluded = plan.show && isOccluded(e.id, camera);
+      if (plan.show) writeContent(p, e, plan);
+      meta.set(e.id, { strong: plan.strong, occluded });
+      const { anchor, top } = NODE_POINTS[e.id];
+      const [ax, ay] = project(anchor, camera, width, height);
+      const [fx, fy] = project(top, camera, width, height);
+      return {
+        id: e.id,
+        ax,
+        ay,
+        fx,
+        fy,
+        w: p.w,
+        h: p.h,
+        priority: e.id === focusId ? 0 : e.id === hoveredId ? 1 : 2,
+        // An occluded label goes, unless it has focus: then it only dims, so
+        // the operator never loses the reading they asked for.
+        hidden: !plan.show || (occluded && !plan.strong),
+        body: projectBox(NODE_BOX[e.id], camera, width, height),
+      };
+    });
+
+    l.placements = layoutLabels(inputs, width, height, l.placements);
+    for (const input of inputs) {
+      const { strong, occluded } = meta.get(input.id)!;
+      writePlacement(part(input.id as AssetId), l.placements.get(input.id)!, input, strong, occluded);
+    }
+  });
+
+  return (
+    <Html calculatePosition={PINNED} zIndexRange={[20, 0]} pointerEvents="none" style={{ pointerEvents: 'none' }}>
+      {entries.map((e) => (
+        <div key={e.id}>
+          <div
+            ref={(el) => void (part(e.id).leader = el)}
+            style={{
+              position: 'absolute',
+              visibility: 'hidden',
+              height: 1,
+              transformOrigin: '0 0',
+              background: SCENE_TOKENS.labelInkMuted,
+              opacity: 0.55,
+              zIndex: 1,
+            }}
+          />
+          <div
+            ref={(el) => void (part(e.id).dot = el)}
+            style={{
+              position: 'absolute',
+              visibility: 'hidden',
+              width: DOT_SIZE,
+              height: DOT_SIZE,
+              borderRadius: '50%',
+              background: SCENE_TOKENS.labelInkMuted,
+              zIndex: 2,
+            }}
+          />
+          <div
+            ref={(el) => void (part(e.id).box = el)}
+            data-label={e.id}
+            style={{
+              position: 'absolute',
+              visibility: 'hidden',
+              width: 'max-content',
+              boxSizing: 'border-box',
+              borderRadius: 5,
+              borderWidth: 1,
+              borderStyle: 'solid',
+              whiteSpace: 'nowrap',
+              fontFamily: 'ui-monospace, "SF Mono", Menlo, monospace',
+              letterSpacing: '0.02em',
+              background: SCENE_TOKENS.labelSurface,
+              transition: reducedMotion ? 'none' : 'opacity 140ms ease-out',
+            }}
+          />
+        </div>
+      ))}
+    </Html>
+  );
+}
