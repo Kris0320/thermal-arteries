@@ -73,9 +73,6 @@ export default function App() {
           <AssetDock expanded={expanded} onExpand={onExpand} />
           <Timeline />
           <ViewControls />
-          <a className="credit" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">
-            © OpenStreetMap contributors
-          </a>
         </>
       )}
       <HoverTip narrow={narrow} />

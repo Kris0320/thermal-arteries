@@ -108,7 +108,6 @@ export function MobileSheet({ expanded, onExpand, onCover }: { expanded: boolean
           <Layers size={16} aria-hidden="true" /> {expanded ? t.phone.closeLayers : t.phone.openLayers}
         </button>
         <p className="key" aria-label={t.dock.scale}><span>{t.dock.cooler}</span><i aria-hidden="true" /><span>{t.dock.warmer}</span></p>
-        <a className="credit" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">©&nbsp;OpenStreetMap contributors</a>
         {expanded && <p className="m-scale" role="status">{t.dock.enlarged}</p>}
       </div>
       <section className="sheet" data-level={level} data-dragging={dragging || undefined} style={{ height }} aria-label={t.phone.controls}>
