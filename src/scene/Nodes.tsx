@@ -102,6 +102,12 @@ function pointerHandlers(c: NodeCommonProps) {
       e.stopPropagation();
       c.onHover(true);
     },
+    // Crossing from one mesh of a model to another can count as leaving it, with no
+    // new 'over': any move on the model puts that right in the same event.
+    onPointerMove: (e: ThreeEvent<PointerEvent>) => {
+      e.stopPropagation();
+      if (!e.buttons) c.onHover(true);
+    },
     onPointerOut: () => c.onHover(false),
   };
 }
