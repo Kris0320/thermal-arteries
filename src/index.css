@@ -289,8 +289,17 @@ a { color: var(--ink); }
   .scene__loading, .scene-fallback { padding-inline: calc(var(--side) + 32px); }
   .top { position: absolute; z-index: 40; inset: var(--pad) var(--pad) auto; display: grid; grid-template-columns: var(--side) minmax(0, 1fr) var(--side); align-items: center; gap: 16px; pointer-events: none; }
   .top > *, .top__actions > * { pointer-events: auto; }
-  .time { justify-self: center; width: min(100%, 640px); }
-  .side { position: absolute; z-index: 30; top: 92px; bottom: var(--pad); width: var(--side); display: flex; flex-direction: column; gap: 12px; pointer-events: none; }
+  /* One line, as tall as the buttons beside it. The season is named once, next to the year. */
+  .time { justify-self: center; width: min(100%, 600px); height: 38px; padding: 0 3px 0 5px; }
+  .time__play { width: 36px; height: 36px; margin: 0 -4px; }
+  .time__play svg { width: 14px; height: 14px; }
+  .time__now { display: flex; align-items: baseline; white-space: nowrap; }
+  .time__now strong { font-size: 14px; }
+  .time__now span::before { content: "·"; margin: 0 5px; }
+  .time__track li { font-size: 0; }
+  .time__bar { margin: 0; }
+  .time .btn { height: 30px; font-size: 13px; }
+  .side { position: absolute; z-index: 30; top: 76px; bottom: var(--pad); width: var(--side); display: flex; flex-direction: column; gap: 12px; pointer-events: none; }
   .side > * { pointer-events: auto; }
   .side--left { left: var(--pad); }
   /* Padding, cancelled by the offsets, keeps scroll clipping off the shadows. */
@@ -314,7 +323,6 @@ a { color: var(--ink); }
   .top__actions .btn { padding: 0 10px; }
   .time { gap: 9px; }
   .time__track { grid-template-columns: repeat(4, minmax(30px, 1fr)); }
-  .time__track em { display: none; }
   .time__bar { --cells: 9; }
   .top__actions .btn:not(.btn--about) svg { display: none; }
   .view { bottom: calc(var(--pad) + 92px); }
