@@ -7,7 +7,7 @@ Each colour has one job, and always comes with the same shape, icon or words. No
 | --- | --- | --- |
 | Blue to orange | Temperature, from cool to warm | Pipes, and the tunnel temperature reading |
 | Orange | Heat arriving, or heat in store | Light rising from the ground; the filled part of the heat battery |
-| White | Selected, or switched on | A still outline round a goal, a building or its card; a switch that is on |
+| White | Selected, or switched on | A still white edge: down the left of a goal, all round a building or its card; a switch that is on |
 | White pulses | The way heat is moving | Bands that travel inside pipes and shafts |
 | Green | In good condition | Passenger comfort, at 50% or more |
 | Red | Something needs attention | Always with a warning icon and words, only in the panels |
@@ -19,7 +19,7 @@ Real things keep their own colours: crops are a dull green, lit windows a pale y
 
 **Warm is orange, not green.** The original demo drew warm pipes in green. Green usually means “fine”, so the heat was hard to see. Blue to orange is easier to read, also for people who confuse red and green.
 
-**A white outline, not a filled card.** The selected goal used to be solid white. It was the brightest thing on the screen and pulled the eye from the model. Now a goal and a building are selected in the same way.
+**A white edge, not a filled card.** The selected goal used to be solid white. It was the brightest thing on the screen and pulled the eye from the model. A tick looked like a finished task. Now a goal gets a white edge and a lit corner, and a building gets a white outline.
 
 **Rising light, not rings.** White rings used to show where heat was going. They did not look like heat, and were easy to mistake for the selection.
 

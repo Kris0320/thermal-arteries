@@ -1,4 +1,4 @@
-import { Check, TriangleAlert, X } from 'lucide-react';
+import { TriangleAlert, X } from 'lucide-react';
 import { useEffect, useRef } from 'react';
 import { DESIGN_RULES, type RuleId } from '../content/designRules';
 import { useCopy, useLang } from '../i18n';
@@ -7,7 +7,6 @@ import { useCopy, useLang } from '../i18n';
 function Sample({ id }: { id: RuleId }) {
   return (
     <span className="sample" data-rule={id} aria-hidden="true">
-      {id === 'white' && <Check size={16} />}
       {id === 'alert' && <TriangleAlert size={18} />}
       {id === 'flow' && <><i /><i /><i /></>}
       {(id === 'good' || id === 'plain') && <i />}

@@ -1,5 +1,5 @@
 import { useRef, type KeyboardEvent } from 'react';
-import { Building2, Check, PoundSterling, Sprout, Users } from 'lucide-react';
+import { Building2, PoundSterling, Sprout, Users } from 'lucide-react';
 import { useCopy } from '../i18n';
 import { useTwin, type OperatingDirective } from '../state/twinStore';
 import { destinationForDirective, selectDirectiveActive, selectHeatDestination } from '../state/selectors';
@@ -55,7 +55,6 @@ export function Directives() {
                 <strong>{t.goals.names[o.value]}</strong>
                 <small>{t.goals.to[destinationForDirective(o.value)]}</small>
               </span>
-              <Check className="goal__check" size={18} aria-hidden="true" />
             </button>
           );
         })}
