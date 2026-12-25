@@ -19,7 +19,7 @@ Real things keep their own colours: crops are a dull green, lit windows a pale y
 
 **Warm is orange, not green.** The original demo drew warm pipes in green. Green usually means “fine”, so the heat was hard to see. Blue to orange is easier to read, also for people who confuse red and green.
 
-**A white edge, not a filled card.** The selected goal used to be solid white. It was the brightest thing on the screen and pulled the eye from the model. A tick looked like a finished task. Now a goal gets a white edge and a lit corner, and a building gets a white outline.
+**A white edge, not a filled card.** The selected goal used to be solid white. It was the brightest thing on the screen and pulled the eye from the model. A tick looked like a finished task. Now a goal gets a white edge and two lit corners, and a building gets a white outline.
 
 **Rising light, not rings.** White rings used to show where heat was going. They did not look like heat, and were easy to mistake for the selection.
 

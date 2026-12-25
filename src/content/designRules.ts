@@ -41,7 +41,7 @@ const en: DesignRulesCopy = {
   },
   {
     title: 'A white edge, not a filled card',
-    text: 'The selected goal used to be solid white. It was the brightest thing on the screen and pulled the eye from the model. A tick looked like a finished task. Now a goal gets a white edge and a lit corner, and a building gets a white outline.',
+    text: 'The selected goal used to be solid white. It was the brightest thing on the screen and pulled the eye from the model. A tick looked like a finished task. Now a goal gets a white edge and two lit corners, and a building gets a white outline.',
   },
   {
     title: 'Rising light, not rings',

@@ -187,7 +187,7 @@ svg { flex: none; }
 .sample { flex: none; display: flex; align-items: center; justify-content: center; width: 72px; height: 40px; border-radius: 3px; background: var(--well); }
 .sample[data-rule="temperature"] { background: linear-gradient(90deg, var(--t-cool), var(--t-mid), var(--t-warm)) center / 56px 12px no-repeat, var(--well); }
 .sample[data-rule="heat"] { background: linear-gradient(0deg, var(--t-warm) 2px, rgba(255, 127, 63, 0.55) 2px, rgba(255, 127, 63, 0)) center 6px / 40px 28px no-repeat, var(--well); }
-.sample[data-rule="white"] { background: linear-gradient(var(--accent) 0 0) 0 0 / 3px 100% no-repeat, linear-gradient(var(--accent) 0 0) 100% 0 / 10px 1.5px no-repeat, linear-gradient(var(--accent) 0 0) 100% 0 / 1.5px 10px no-repeat, var(--accent-soft); border-radius: 0; }
+.sample[data-rule="white"] { background: linear-gradient(var(--accent) 0 0) 0 0 / 3px 100% no-repeat, linear-gradient(var(--accent) 0 0) 100% 0 / 10px 1.5px no-repeat, linear-gradient(var(--accent) 0 0) 100% 0 / 1.5px 10px no-repeat, linear-gradient(var(--accent) 0 0) 100% 100% / 10px 1.5px no-repeat, linear-gradient(var(--accent) 0 0) 100% 100% / 1.5px 10px no-repeat, var(--accent-soft); border-radius: 0; }
 .sample[data-rule="flow"] { gap: 11px; background: linear-gradient(#2c5f93 0 0) center / 60px 14px no-repeat, var(--well); }
 .sample[data-rule="flow"] i { width: 5px; height: 14px; background: #fff; }
 .sample[data-rule="good"] i, .sample[data-rule="plain"] i { width: 54px; height: 9px; background: repeating-linear-gradient(90deg, var(--c-good) 0 5px, transparent 5px 7px); }
@@ -225,10 +225,17 @@ svg { flex: none; }
 .goal__icon { display: grid; place-items: center; width: 38px; height: 38px; color: var(--accent); background: var(--accent-soft); border-radius: 2px; }
 .goal strong { display: block; font-weight: 620; }
 .goal small { font-size: 13px; color: var(--ink-3); }
-/* Picked: a white edge on the left and one lit corner, like the panel's own corners. */
+/* Picked: a white edge on the left and two lit corners on the right, like the panel's own corners. */
 .goal::before, .goal::after { content: ""; position: absolute; top: 0; opacity: 0; pointer-events: none; transition: opacity var(--dur) var(--ease); }
 .goal::before { left: 0; bottom: 0; width: 3px; background: var(--accent); }
-.goal::after { right: 0; width: 10px; height: 10px; border: solid var(--accent); border-width: 1.5px 1.5px 0 0; }
+.goal::after {
+  --edge: var(--accent);
+  right: 0; bottom: 0; width: 10px;
+  background:
+    linear-gradient(var(--edge) 0 0) 0 0 / 100% 1.5px, linear-gradient(var(--edge) 0 0) 100% 0 / 1.5px 10px,
+    linear-gradient(var(--edge) 0 0) 0 100% / 100% 1.5px, linear-gradient(var(--edge) 0 0) 100% 100% / 1.5px 10px;
+  background-repeat: no-repeat;
+}
 .goal[aria-checked="true"]::before, .goal[aria-checked="true"]::after { opacity: 1; }
 .goal[aria-checked="true"] { background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--rule-strong); }
 .goal[aria-checked="true"] .goal__icon { color: #06101b; background: var(--accent); }
@@ -236,7 +243,7 @@ svg { flex: none; }
 /* Autopilot off: the goal is remembered but nothing is running. */
 .goals[data-held] .goal[aria-checked="true"] { background: none; }
 .goals[data-held] .goal::before { background: var(--ink-3); }
-.goals[data-held] .goal::after { border-color: var(--ink-3); }
+.goals[data-held] .goal::after { --edge: var(--ink-3); }
 .goals[data-held] .goal[aria-checked="true"] .goal__icon { color: var(--ink-3); background: var(--accent-soft); }
 
 .switch { display: flex; align-items: center; justify-content: space-between; width: 100%; margin: 10px 0 8px; padding: 8px 2px; font-weight: 600; background: none; border: 0; border-radius: 6px; }
