@@ -27,7 +27,7 @@ export function Panel({
 }
 
 /** Cells in a meter; `--cells` in index.css cuts the bar into the same number. */
-const CELLS = 24;
+const CELLS = 37; // 5 px cells and 2 px gaps in the 258 px panel, so edges stay sharp
 
 export function Meter({ pct, tone, colour, label, valueText }: { pct: number; colour?: string; tone: Tone; label: string; valueText: string }) {
   const v = Math.max(0, Math.min(100, pct));
