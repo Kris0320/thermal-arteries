@@ -340,20 +340,12 @@ a { color: var(--ink); }
   .view { bottom: calc(var(--pad) + 92px); }
   .key--note b:first-child { display: none; }
 }
-/* Tall enough: the panels stand at the bottom and leave the skyline free. What changes in
-   them keeps its height, or everything above it would move. */
+/* The panels stand at the top: zoomed in, the trains and tunnels are looked at in the lower
+   half. What changes in a panel keeps its height, so that nothing below it moves. */
 @media (min-width: 1024px) and (min-height: 800px) {
-  .side--left { justify-content: flex-end; }
-  .side--right { bottom: calc(var(--pad) - 4px); padding-bottom: 4px; }
-  .side--right > :first-child { margin-top: auto; }
   .side--right .switch + .note { min-height: 2.9em; }
   .metric__note--ok { display: flex; }
   .hist { height: 151px; }
-  /* Its corner is taken: above the view buttons. */
-  .credit { right: calc(var(--side) + var(--pad) + 16px); bottom: calc(var(--pad) + 110px); }
-}
-@media (min-width: 1024px) and (max-width: 1399.98px) and (min-height: 800px) {
-  .credit { bottom: calc(var(--pad) + 202px); }
 }
 /* In narrow panels the English names and the warning take one line or two. */
 @media (min-width: 1024px) and (max-width: 1279.98px) and (min-height: 800px) {
