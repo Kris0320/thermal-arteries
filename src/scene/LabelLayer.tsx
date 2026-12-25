@@ -4,7 +4,8 @@
 // resolves and writes them together, so a frame is never drawn half-resolved.
 //
 // Everything per-frame is imperative (no React state), and the whole pass is
-// skipped while the camera, canvas size and label content are unchanged.
+// skipped while the camera, canvas size and label content are unchanged and no
+// label is still gliding.
 import { useFrame, useThree } from '@react-three/fiber';
 import { Html } from '@react-three/drei';
 import { useRef } from 'react';
@@ -114,6 +115,48 @@ interface Parts {
   signature?: string;
   w: number;
   h: number;
+  /** Slot in use, and where the label was last drawn relative to its anchor. */
+  slot?: number;
+  relX: number;
+  relY: number;
+  /** Offset still to glide away after a slot change. */
+  glide?: { x: number; y: number; start: number };
+}
+
+// ── Slot changes glide ────────────────────────────────────────────────────
+const GLIDE_MS = 150;
+
+/**
+ * Where to draw the label now. Only the CHANGE of slot is eased: the leftover
+ * offset is relative to the anchor, so the label keeps tracking its node at
+ * full speed while orbiting. (A CSS transition on `transform` would make every
+ * label trail behind its node for the whole drag.)
+ */
+function glideTo(p: Parts, at: LabelPlacement, input: LabelInput, now: number, reducedMotion: boolean): LabelPlacement {
+  if (at.mode !== 'label') {
+    p.slot = undefined;
+    p.glide = undefined;
+    return at;
+  }
+  const homeX = at.x - input.ax;
+  const homeY = at.y - input.ay;
+  if (reducedMotion) p.glide = undefined;
+  // A label that was not showing has nowhere to glide from.
+  else if (p.slot !== undefined && p.slot !== at.slot) {
+    p.glide = { x: p.relX - homeX, y: p.relY - homeY, start: now };
+  }
+  p.slot = at.slot;
+
+  let left = 0;
+  if (p.glide) {
+    left = Math.pow(1 - Math.min(1, (now - p.glide.start) / GLIDE_MS), 3); // ease-out
+    if (left === 0) p.glide = undefined;
+  }
+  const x = at.x + (p.glide ? p.glide.x * left : 0);
+  const y = at.y + (p.glide ? p.glide.y * left : 0);
+  p.relX = x - input.ax;
+  p.relY = y - input.ay;
+  return { ...at, x, y };
 }
 
 function writeContent(p: Parts, entry: LabelEntry, plan: LabelPlan) {
@@ -183,11 +226,13 @@ export function LabelLayer({
     projection: new Matrix4(),
     key: '',
     placements: new Map<string, LabelPlacement>(),
+    inputs: [] as LabelInput[],
+    meta: new Map<string, { strong: boolean; occluded: boolean }>(),
   });
 
   const part = (id: AssetId) => {
     let p = parts.current.get(id);
-    if (!p) parts.current.set(id, (p = { w: 0, h: 0 }));
+    if (!p) parts.current.set(id, (p = { w: 0, h: 0, relX: 0, relY: 0 }));
     return p;
   };
 
@@ -200,21 +245,33 @@ export function LabelLayer({
     const l = last.current;
     const key = `${width}x${height}|${selectedId}|${hoveredId}|${entries.map((e) => e.name + e.value).join('|')}`;
     const mounted = entries.every((e) => part(e.id).box === part(e.id).seen);
-    if (mounted && key === l.key && l.view.equals(camera.matrixWorld) && l.projection.equals(camera.projectionMatrix)) return;
+    const draw = () => {
+      const now = performance.now();
+      for (const input of l.inputs) {
+        const p = part(input.id as AssetId);
+        const { strong, occluded } = l.meta.get(input.id)!;
+        writePlacement(p, glideTo(p, l.placements.get(input.id)!, input, now, reducedMotion), input, strong, occluded);
+      }
+    };
+    if (mounted && key === l.key && l.view.equals(camera.matrixWorld) && l.projection.equals(camera.projectionMatrix)) {
+      // Nothing to lay out again; only finish glides that are under way.
+      if (entries.some((e) => part(e.id).glide)) draw();
+      return;
+    }
     l.key = key;
     for (const e of entries) part(e.id).seen = part(e.id).box!;
     l.view.copy(camera.matrixWorld);
     l.projection.copy(camera.projectionMatrix);
 
     const focusId = selectedId ?? hoveredId;
-    const meta = new Map<string, { strong: boolean; occluded: boolean }>();
+    l.meta.clear();
 
-    const inputs = entries.map((e): LabelInput => {
+    l.inputs = entries.map((e): LabelInput => {
       const p = part(e.id);
       const plan = labelPlan(e.id === focusId, width);
       const occluded = plan.show && isOccluded(e.id, camera);
       if (plan.show) writeContent(p, e, plan);
-      meta.set(e.id, { strong: plan.strong, occluded });
+      l.meta.set(e.id, { strong: plan.strong, occluded });
       const { anchor, top } = NODE_POINTS[e.id];
       const [ax, ay] = project(anchor, camera, width, height);
       const [fx, fy] = project(top, camera, width, height);
@@ -234,11 +291,8 @@ export function LabelLayer({
       };
     });
 
-    l.placements = layoutLabels(inputs, width, height, l.placements);
-    for (const input of inputs) {
-      const { strong, occluded } = meta.get(input.id)!;
-      writePlacement(part(input.id as AssetId), l.placements.get(input.id)!, input, strong, occluded);
-    }
+    l.placements = layoutLabels(l.inputs, width, height, l.placements);
+    draw();
   });
 
   return (
