@@ -4,14 +4,14 @@
 import { useFrame, type ThreeEvent } from '@react-three/fiber';
 import { useLayoutEffect, useMemo, useRef } from 'react';
 import {
-  AdditiveBlending, Color, Curve, CurvePath, DoubleSide, Float32BufferAttribute, BufferGeometry, LineCurve3, Plane, ShaderMaterial, TubeGeometry, Vector3, type Group, type Mesh,
+  AdditiveBlending, Color, Curve, CurvePath, CylinderGeometry, DoubleSide, Float32BufferAttribute, BufferGeometry, LineCurve3, Plane, ShaderMaterial, TubeGeometry, Vector3, type Group, type Mesh,
 } from 'three';
 import { SCENE_TOKENS } from '../ui/tokens';
 import { OUTLINE } from './Bloom';
 import { kit } from './kit';
 import { layers } from './layers';
 import {
-  ARTERY_Z, BATTERY_ANCHOR, BATTERY_X, BLOCK, ESTATE_ANCHOR, FLOOR_Y, STREET_Y, TANKS, TRAIN, rowY,
+  ARTERY_Z, BATTERY_ANCHOR, BATTERY_X, BLOCK, ESTATE_ANCHOR, FLOOR_Y, STREET_Y, RAIL_TOP_M, TANKS, TRAIN, UNIT_M, rowY,
 } from './network';
 
 const HEAT = SCENE_TOKENS.thermalWarm;
@@ -342,33 +342,65 @@ const CUT = [new Plane(new Vector3(1, 0, 0), -BLOCK.x0), new Plane(new Vector3(-
 function trainModel() {
   const body = kit(), lit = kit(), car = TRAIN.length / TRAIN.cars, { width: w, height: h } = TRAIN;
   for (let i = 0; i < TRAIN.cars; i++) {
-    const x = -(i + 0.5) * car;
-    body.box('#8CA0B4', [x, 0, 0], [car * 0.965, h * 0.8, w * 0.9]);
-    body.box('#6F8499', [x, h * 0.43, 0], [car * 0.95, h * 0.1, w * 0.6]);
-    body.box('#4C5F73', [x, -h * 0.3, 0], [car * 0.967, h * 0.1, w * 0.91]);
-    for (let k = 0; k < 6; k++) lit.box('#FFF3DC', [x + (k - 2.5) * car * 0.155, h * 0.1, 0], [car * 0.115, h * 0.3, w * 0.92]);
+    const x = (i - (TRAIN.cars - 1) / 2) * car;
+    body.box('#E4ECF3', [x, h * 0.05, 0], [car * 0.95, h * 0.7, w * 0.9]);
+    body.box('#A9BACB', [x, h * 0.43, 0], [car * 0.93, h * 0.1, w * 0.6]);
+    body.box('#3C4E60', [x, -h * 0.25, 0], [car * 0.952, h * 0.1, w * 0.91]);
+    body.box('#18222C', [x, h * 0.13, 0], [car * 0.9, h * 0.34, w * 0.905]); // window band
+    // Bogies, down to the rails.
+    for (const end of [-0.33, 0.33]) body.box('#1B2530', [x + end * car, (-h * 0.3 + RAIL_TOP_M / UNIT_M) / 2, 0], [car * 0.2, -RAIL_TOP_M / UNIT_M - h * 0.3, w * 0.66]);
+    // Three windows between two doorways, warm: white is for heat on the move.
+    for (const [at, size] of [[-0.36, 0.13], [0, 0.32], [0.36, 0.13]]) lit.box('#FFCF7A', [x + at * car, h * 0.13, 0], [car * size, h * 0.24, w * 0.92]);
+    for (const at of [-0.225, 0.225]) body.box('#B4C4D3', [x + at * car, h * 0.03, 0], [car * 0.1, h * 0.62, w * 0.915]);
   }
+  for (const end of [-1, 1]) {
+    const x = (end * TRAIN.length) / 2;
+    body.box('#E4ECF3', [x, -h * 0.04, 0], [car * 0.07, h * 0.5, w * 0.82]);
+    body.box('#0C141C', [x + end * car * 0.02, h * 0.17, 0], [car * 0.05, h * 0.3, w * 0.72]);
+  }
+  // Headlamps, on the leading end only: the model runs towards +x.
+  for (const z of [-0.29, 0.29]) lit.box('#FFF6DF', [TRAIN.length / 2 + car * 0.036, -h * 0.14, z * w], [car * 0.012, h * 0.11, w * 0.17]);
   return { body: body.done(), lit: lit.done() };
 }
 const train = trainModel();
 
-/** A tube train at true size. Scale cue and life only; it carries no data. */
+/** Light thrown ahead of the train: strongest at the lamps, gone after 14 m. */
+const BEAM = 14 / UNIT_M;
+const beam = new CylinderGeometry(TRAIN.width * 0.62, TRAIN.width * 0.3, BEAM, 20, 1, true).rotateZ(-Math.PI / 2).translate((TRAIN.length + BEAM) / 2, -TRAIN.height * 0.1, 0);
+const beamMaterial = new ShaderMaterial({
+  transparent: true, depthWrite: false, blending: AdditiveBlending, side: DoubleSide, clipping: true, clippingPlanes: CUT,
+  vertexShader: `#include <clipping_planes_pars_vertex>
+    varying float vT; void main() { vT = 1.0 - uv.y; vec4 mvPosition = modelViewMatrix * vec4(position, 1.0); gl_Position = projectionMatrix * mvPosition;
+    #include <clipping_planes_vertex>
+    }`,
+  fragmentShader: `#include <clipping_planes_pars_fragment>
+    varying float vT; void main() {
+    #include <clipping_planes_fragment>
+    gl_FragColor = vec4(vec3(1.0, 0.86, 0.6), 0.34 * vT * vT); }`,
+});
+
+/** Trains, for scale and life; they carry no data. About 40 km/h: slow
+ *  enough to follow. */
+const TRAIN_SPEED = 1.4;
+/** The near train is in view first; the far one follows. */
+const START_X: Record<number, number> = { 0: -5.5, 2: 3.2 };
 export function Train({ row, still }: { row: number; still: boolean }) {
   const ref = useRef<Group>(null);
   const dir = row === 0 ? 1 : -1;
-  const x0 = BLOCK.x0 - 4, x1 = BLOCK.x1 + TRAIN.length + 4;
-  const start = row === 0 ? 1.4 : 9;
+  // Just out of sight at either end, so the wait for the next one is short.
+  const reach = TRAIN.length / 2 + 0.6, x0 = BLOCK.x0 - reach, x1 = BLOCK.x1 + reach;
   useFrame((_, dt) => {
     if (still || !ref.current) return;
-    let x = ref.current.position.x + dir * Math.min(dt, 0.1) * 1.25; // about 36 km/h
+    let x = ref.current.position.x + dir * Math.min(dt, 0.1) * TRAIN_SPEED;
     if (x > x1) x = x0;
     if (x < x0) x = x1;
     ref.current.position.x = x;
   });
   return (
-    <group ref={ref} position={[start, rowY(ARTERY_Z[row]) - 0.015, ARTERY_Z[row]]}>
-      <mesh geometry={train.body} raycast={() => null}><meshStandardMaterial vertexColors roughness={0.5} metalness={0.3} clippingPlanes={CUT} /></mesh>
+    <group ref={ref} position={[START_X[row], rowY(ARTERY_Z[row]), ARTERY_Z[row]]} rotation={[0, dir > 0 ? 0 : Math.PI, 0]}>
+      <mesh geometry={train.body} raycast={() => null} userData={NO_GLOW}><meshStandardMaterial vertexColors roughness={0.5} metalness={0.1} emissive="#26323E" clippingPlanes={CUT} /></mesh>
       <mesh geometry={train.lit} raycast={() => null}><meshBasicMaterial vertexColors clippingPlanes={CUT} /></mesh>
+      <mesh geometry={beam} material={beamMaterial} raycast={() => null} userData={NO_GLOW} />
     </group>
   );
 }

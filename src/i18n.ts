@@ -37,7 +37,7 @@ const en = {
     figures: 'All figures are simulated. Only one network temperature is modelled; the differences between pipes are illustrative.',
     notes: [
       'On the cut block, the farms, estate, terraced houses and two side lanes are drawn for this prototype. The tunnels, heat network and heat battery are fictional, and the ground layers are approximate.',
-      'Closed, everything shares one scale. Opening the layers enlarges the gaps between them, and moves the heat battery to its own level.',
+      'Closed, everything shares one scale, but the trains are shortened to four cars so that both ends can be seen. Opening the layers enlarges the gaps between them, and moves the heat battery to its own level.',
       'In the original demo, the Revenue goal does not say where heat goes. Sending it to the farms is our reading.',
       'Turning autopilot off is an addition made for this prototype.',
     ],
@@ -147,7 +147,7 @@ const zh: Copy = {
     figures: '所有数字都是模拟的。模型里只有一个整体温度，管道之间的差别只作示意。',
     notes: [
       '切开的地块上，农场、住宅区、联排房屋和两条小路是为这个原型画的。隧道、热网和储热罐是虚构的，地层只是大致示意。',
-      '合上时，所有东西是同一个比例。展开分层会拉大层与层之间的距离，并把储热罐移到单独一层。',
+      '合上时，所有东西是同一个比例，只有列车缩短到四节，这样能看到车头和车尾。展开分层会拉大层与层之间的距离，并把储热罐移到单独一层。',
       '原始演示没有说明“增加收入”时热量去哪里。送往农场是我们的理解。',
       '关闭自动调度是这个原型新加的功能。',
     ],

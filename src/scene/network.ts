@@ -14,8 +14,15 @@ import type { AssetId } from '../state/twinStore';
 export const UNIT_M = 8;
 /** Deep tube running tunnels are 3.56 m inside; with the lining, about 3.84 m. */
 export const PIPE_R = 1.92 / UNIT_M;
-/** Siemens 2024 Stock: 9 cars, 113.7 m long, 2.648 m wide, 2.844 m high. */
-export const TRAIN = { cars: 9, length: 113.7 / UNIT_M, width: 2.648 / UNIT_M, height: 2.844 / UNIT_M };
+/** Heat pipes: the middle run, the cross-runs and the spurs. Clearly thinner than a
+ *  tunnel, so the two never read as the same thing. */
+export const HEAT_R = PIPE_R * 0.55;
+/** Top of the rails, in metres from the centre of the tunnel. */
+export const RAIL_TOP_M = -1.19;
+/** Siemens 2024 Stock cars: 12.63 m each, 2.648 m wide, 2.844 m high. The real train
+ *  has nine and is longer than the block, so neither end would ever be in view; four
+ *  are drawn. */
+export const TRAIN = { cars: 4, length: (4 * 12.63) / UNIT_M, width: 2.648 / UNIT_M, height: 2.844 / UNIT_M };
 
 // ── Plan constants ────────────────────────────────────────────────────────
 /** Centreline of the middle artery. */
@@ -29,8 +36,6 @@ export const rowY = (z: number) => PIPE_Y - (z / 1.9) * ROW_DROP;
  *  it (west of x1 and south of z0) is dug away; the city stands on the rest. */
 export const BLOCK = { x0: -5.2, x1: 7.5, z0: -3.2, z1: 3.2 } as const;
 export const FLOOR_Y = STREET_Y - 32 / UNIT_M;
-/** Slightly fatter so a junction reads as a fitting, not an overlap. */
-export const JUNCTION_R = 0.31;
 
 /** Three primary artery runs (constant Z, running along X). */
 export const ARTERY_Z = [-1.9, 0, 1.9] as const;
@@ -70,7 +75,7 @@ function buildEdges(): PipeEdge[] {
         kind: 'artery',
         from: [xs[i], rowY(z), z],
         to: [xs[i + 1], rowY(z), z],
-        radius: PIPE_R,
+        radius: row === 1 ? HEAT_R : PIPE_R,
         row,
       });
     }
@@ -85,7 +90,7 @@ function buildEdges(): PipeEdge[] {
         kind: 'cross',
         from: [x, rowY(zs[i]), zs[i]],
         to: [x, rowY(zs[i + 1]), zs[i + 1]],
-        radius: PIPE_R * 0.86,
+        radius: HEAT_R,
         row: 3 + c,
       });
     }
@@ -97,7 +102,7 @@ function buildEdges(): PipeEdge[] {
     kind: 'spur',
     from: [ARTERY_X0, PIPE_Y, 0],
     to: [BATTERY_X, PIPE_Y, 0],
-    radius: PIPE_R * 0.92,
+    radius: HEAT_R,
     row: 5,
   });
   edges.push({
@@ -105,7 +110,7 @@ function buildEdges(): PipeEdge[] {
     kind: 'spur',
     from: [ARTERY_X1, PIPE_Y, 0],
     to: [ESTATE_X, PIPE_Y, 0],
-    radius: PIPE_R * 0.92,
+    radius: HEAT_R,
     row: 6,
   });
 

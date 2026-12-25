@@ -138,6 +138,7 @@ svg { flex: none; }
 /* Four actions share the corner with the timeline: the plainest icon stands alone. */
 @media (min-width: 1024px) and (max-width: 1399.98px) { .top__actions .btn--about span { display: none; } }
 /* One height across the row. */
+.top__actions > * { flex: none; }
 .top__actions .icon-btn { width: 38px; height: 38px; }
 
 /* ── Design rules ─────────────────────────────────────────────────────────── */
