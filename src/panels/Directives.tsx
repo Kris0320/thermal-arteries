@@ -1,81 +1,66 @@
+import { useRef, type KeyboardEvent } from 'react';
+import { Building2, PoundSterling, Sprout, Users } from 'lucide-react';
 import { useTwin, type OperatingDirective } from '../state/twinStore';
-import {
-  DIRECTIVE_LABELS,
-  INFERRED_DESTINATION_MAPPINGS,
-  destinationForDirective,
-  selectDirectiveActive,
-} from '../state/selectors';
-import { Module } from '../ui/layout';
-import { ProvenanceTag } from '../ui/primitives';
-import { SegmentedControl, Toggle, type SegmentedOption } from '../ui/controls';
-import { DESTINATION_LABELS } from './labels';
+import { destinationForDirective, selectDirectiveActive, selectHeatDestination } from '../state/selectors';
+import { Panel } from '../ui/primitives';
+import { DESTINATION_LABELS, DESTINATION_NOTES } from './labels';
 
-/** Source order of the four Operating Directives. */
-const DIRECTIVE_ORDER: OperatingDirective[] = [
-  'passenger_priority',
-  'farm_supply',
-  'housing_supply',
-  'revenue_priority',
+const OPTIONS: { value: OperatingDirective; name: string; icon: typeof Users }[] = [
+  { value: 'passenger_priority', name: 'Cool the trains', icon: Users },
+  { value: 'farm_supply', name: 'Grow food', icon: Sprout },
+  { value: 'housing_supply', name: 'Heat homes', icon: Building2 },
+  { value: 'revenue_priority', name: 'Earn revenue', icon: PoundSterling },
 ];
 
-const OPTIONS: SegmentedOption<OperatingDirective>[] = DIRECTIVE_ORDER.map((d) => ({
-  value: d,
-  name: DIRECTIVE_LABELS[d],
-  detail: DESTINATION_LABELS[destinationForDirective(d)],
-  provenance: INFERRED_DESTINATION_MAPPINGS.includes(d) ? 'Inferred mapping' : undefined,
-}));
-
-/**
- * Operating Directives + ATO.
- *
- * A directive is a remembered OBJECTIVE; it is actively EXECUTED only while
- * ATO is on (SPEC §2c). Selection and execution are therefore separate visual
- * channels: selection raises the row and marks it checked, execution fills the
- * marker and solidifies the accent rule.
- *
- * ATO's indicator is deliberately NEUTRAL, not green/amber — autopilot is an
- * operating mode, not a measured state, and semantic hue is reserved for
- * measures and warnings.
- *
- * Keyboard note: every option is tabbable. Roving tabindex with arrow-key
- * navigation is Pass 3 scope.
- */
 export function Directives() {
   const directive = useTwin((s) => s.directive);
-  const atoEnabled = useTwin((s) => s.atoEnabled);
-  const executing = useTwin(selectDirectiveActive);
+  const ato = useTwin((s) => s.atoEnabled);
+  const active = useTwin(selectDirectiveActive);
+  const destination = useTwin(selectHeatDestination);
   const setDirective = useTwin((s) => s.setDirective);
   const toggleAto = useTwin((s) => s.toggleAto);
+  const refs = useRef<(HTMLButtonElement | null)[]>([]);
+
+  const onKey = (i: number) => (e: KeyboardEvent) => {
+    const step = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key];
+    if (!step) return;
+    e.preventDefault();
+    const n = (i + step + OPTIONS.length) % OPTIONS.length;
+    setDirective(OPTIONS[n].value);
+    refs.current[n]?.focus();
+  };
 
   return (
-    <Module id="directives" label="Operating Directives" meta={executing ? 'Executing' : 'Held'}>
-      <SegmentedControl
-        label="Operating directive"
-        options={OPTIONS}
-        selected={directive}
-        executing={executing}
-        onSelect={setDirective}
-      />
-
-      <p className="seg__state" data-executing={executing || undefined}>
-        {executing
-          ? `Executing → ${DESTINATION_LABELS[destinationForDirective(directive)]}`
-          : 'Held — objective remembered, routing paused'}
-      </p>
-
-      <Toggle
-        label="ATO · Autopilot"
-        checked={atoEnabled}
-        onLabel="Enabled"
-        offLabel="Off"
-        onToggle={toggleAto}
-      />
-
-      {!atoEnabled && (
-        <ProvenanceTag block>
-          Manual hold is a prototype extension — the source shows ATO enabled throughout.
-        </ProvenanceTag>
-      )}
-    </Module>
+    <Panel title="Where should the heat go?">
+      <div className="goals" role="radiogroup" aria-label="Operating goal" data-held={!active || undefined}>
+        {OPTIONS.map((o, i) => {
+          const on = o.value === directive;
+          return (
+            <button
+              key={o.value}
+              ref={(el) => void (refs.current[i] = el)}
+              type="button"
+              role="radio"
+              aria-checked={on}
+              tabIndex={on ? 0 : -1}
+              className="goal"
+              onKeyDown={onKey(i)}
+              onClick={() => setDirective(o.value)}
+            >
+              <span className="goal__icon"><o.icon size={19} /></span>
+              <span>
+                <strong>{o.name}</strong>
+                <small>{DESTINATION_LABELS[destinationForDirective(o.value)]}</small>
+              </span>
+            </button>
+          );
+        })}
+      </div>
+      <button type="button" role="switch" aria-checked={ato} className="switch" onClick={toggleAto}>
+        <span>Autopilot</span>
+        <i aria-hidden="true" />
+      </button>
+      <p className="note" aria-live="polite">{DESTINATION_NOTES[destination]}</p>
+    </Panel>
   );
 }

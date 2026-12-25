@@ -12,7 +12,6 @@
 // A context LOST later (a `webglcontextlost` event) is not a thrown error and
 // is not covered here; that belongs to the scene workstream.
 import { Component, type ErrorInfo, type ReactNode } from 'react';
-import { ActionButton } from './controls';
 
 /** Factual capability probe, used only to word the fallback correctly. */
 function webglAvailable(): boolean {
@@ -24,23 +23,18 @@ function webglAvailable(): boolean {
   }
 }
 
-function SceneFallback({ error, onRetry }: { error: Error; onRetry: () => void }) {
+function SceneFallback({ onRetry }: { onRetry: () => void }) {
   const noWebgl = !webglAvailable();
   return (
     <div className="scene-fallback" role="status">
-      <p className="scene-fallback__title">Scene unavailable</p>
+      <p className="scene-fallback__title">The 3D model could not load</p>
       <p className="scene-fallback__reason">
         {noWebgl
-          ? 'WebGL could not start in this browser, so the subsurface twin cannot render.'
-          : 'The subsurface twin failed to start.'}
+          ? 'This browser has 3D graphics (WebGL) turned off or unavailable.'
+          : 'Something went wrong while starting it.'}
       </p>
-      <p className="scene-fallback__note">All dashboard panels remain live.</p>
-      <ActionButton className="scene-fallback__retry" onClick={onRetry}>
-        Retry scene
-      </ActionButton>
-      <p className="scene-fallback__detail" title={error.message}>
-        {error.message}
-      </p>
+      <p className="scene-fallback__note">The rest of the dashboard still works.</p>
+      <button type="button" className="btn" onClick={onRetry}>Try again</button>
     </div>
   );
 }
@@ -57,8 +51,8 @@ export class SceneBoundary extends Component<{ children: ReactNode }, SceneBound
   }
 
   componentDidCatch(error: Error, info: ErrorInfo) {
-    // Keep the real cause reachable in the console — the fallback only shows
-    // a one-line summary.
+    // Keep the real cause reachable in the console — visitors only
+    // see a plain message.
     console.error('[SceneBoundary] the subsurface twin failed to start:', error, info.componentStack);
   }
 
@@ -66,7 +60,7 @@ export class SceneBoundary extends Component<{ children: ReactNode }, SceneBound
 
   render() {
     if (this.state.error) {
-      return <SceneFallback error={this.state.error} onRetry={this.retry} />;
+      return <SceneFallback onRetry={this.retry} />;
     }
     return this.props.children;
   }

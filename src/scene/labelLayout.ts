@@ -89,6 +89,8 @@ export function layoutLabels(
   width: number,
   height: number,
   previous?: ReadonlyMap<string, LabelPlacement>,
+  /** Width on each side hidden under floating panels. */
+  insetX = 0,
 ): Map<string, LabelPlacement> {
   const out = new Map<string, LabelPlacement>();
   const placed: Rect[] = [];
@@ -97,7 +99,7 @@ export function layoutLabels(
   const order = [...inputs].sort((a, b) => a.priority - b.priority);
 
   for (const l of order) {
-    const nodeOnCanvas = l.fx >= 0 && l.fx <= width && l.fy >= 0 && l.fy <= height;
+    const nodeOnCanvas = l.fx >= insetX && l.fx <= width - insetX && l.fy >= 0 && l.fy <= height;
     // A label clamped to the edge for a node that is off-canvas would point at
     // nothing, so it goes entirely.
     if (l.hidden || !nodeOnCanvas) {
@@ -107,7 +109,7 @@ export function layoutLabels(
 
     const at = (slot: number) => {
       const [kx, ky] = SLOTS[slot];
-      const x = clamp(l.ax + kx * (l.w / 2 + 10), EDGE_PAD + l.w / 2, width - EDGE_PAD - l.w / 2);
+      const x = clamp(l.ax + kx * (l.w / 2 + 10), insetX + EDGE_PAD + l.w / 2, width - insetX - EDGE_PAD - l.w / 2);
       const y = clamp(l.ay + ky * (l.h + LABEL_GAP + 1), EDGE_PAD + l.h / 2, height - EDGE_PAD - l.h / 2);
       return { x, y, rect: around(x, y, l.w, l.h) };
     };

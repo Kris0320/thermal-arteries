@@ -27,12 +27,12 @@ const box = (cx: number, cz: number, hx: number, hz: number, y0: number, y1: num
   new Box3(new Vector3(cx - hx, y0, cz - hz), new Vector3(cx + hx, y1, cz + hz));
 
 const [BX, BY, BZ] = BATTERY_ANCHOR;
-const [EX, , EZ] = ESTATE_ANCHOR;
+const [EX, EY, EZ] = ESTATE_ANCHOR;
 
 const NODE_BOX = Object.fromEntries([
-  ...FARM_ANCHORS.map((f) => [f.id, box(f.base[0], f.base[2], 0.17, 0.14, f.riserTop, 1.24)]),
-  ['heat-battery', box(BX, BZ, 0.42, 0.3, BY - 0.38, BY + 0.31)],
-  ['estate', box(EX + 0.05, EZ, 0.31, 0.56, 0, 0.82)],
+  ...FARM_ANCHORS.map((f) => [f.id, box(f.base[0], f.base[2], 0.24, 0.2, f.riserTop, 1.5)]),
+  ['heat-battery', box(BX, BZ, 0.5, 0.36, 0, BY + 0.38)],
+  ['estate', box(EX + 0.05, EZ, 0.45, 0.75, EY, EY + 0.95)],
 ]) as Record<AssetId, Box3>;
 
 /** Label height above the node top, in world units. */
@@ -165,10 +165,10 @@ function writeContent(p: Parts, entry: LabelEntry, plan: LabelPlan) {
   const signature = `${plan.strong}|${text}`;
   if (signature === p.signature && el === p.measured) return;
   el.textContent = text;
-  el.style.padding = plan.strong ? '3px 8px' : '2px 6px';
-  el.style.fontSize = plan.strong ? '11px' : '10px';
+  el.style.padding = plan.strong ? '5px 10px' : '4px 8px';
+  el.style.fontSize = plan.strong ? '13px' : '12px';
   el.style.color = plan.strong ? SCENE_TOKENS.labelInk : SCENE_TOKENS.labelInkMuted;
-  el.style.borderColor = plan.strong ? 'rgba(230,233,238,0.32)' : 'rgba(230,233,238,0.10)';
+  el.style.borderColor = plan.strong ? 'rgba(18,32,43,0.55)' : 'rgba(18,32,43,0.14)';
   p.w = el.offsetWidth;
   p.h = el.offsetHeight;
   p.signature = signature;
@@ -182,7 +182,7 @@ function writePlacement(p: Parts, at: LabelPlacement, input: LabelInput, strong:
   // `visibility` flips at once while only opacity fades, so a label that gives
   // way is gone in the same frame and never ghosts under its replacement.
   box!.style.visibility = isLabel ? 'visible' : 'hidden';
-  box!.style.opacity = !isLabel ? '0' : occluded ? '0.55' : strong ? '1' : '0.82';
+  box!.style.opacity = !isLabel ? '0' : occluded ? '0.55' : '1';
   box!.style.zIndex = strong ? '3' : '2';
   if (isLabel) {
     box!.style.transform = `translate(${(at.x - p.w / 2).toFixed(1)}px, ${(at.y - p.h / 2).toFixed(1)}px)`;
@@ -213,7 +213,9 @@ export function LabelLayer({
   selectedId,
   hoveredId,
   reducedMotion,
+  insetX,
 }: {
+  insetX: number;
   entries: LabelEntry[];
   selectedId: AssetId | null;
   hoveredId: AssetId | null;
@@ -243,7 +245,7 @@ export function LabelLayer({
     camera.updateMatrixWorld();
     const { width, height } = size;
     const l = last.current;
-    const key = `${width}x${height}|${selectedId}|${hoveredId}|${entries.map((e) => e.name + e.value).join('|')}`;
+    const key = `${width}x${height}|${insetX}|${selectedId}|${hoveredId}|${entries.map((e) => e.name + e.value).join('|')}`;
     const mounted = entries.every((e) => part(e.id).box === part(e.id).seen);
     const draw = () => {
       const now = performance.now();
@@ -291,7 +293,7 @@ export function LabelLayer({
       };
     });
 
-    l.placements = layoutLabels(l.inputs, width, height, l.placements);
+    l.placements = layoutLabels(l.inputs, width, height, l.placements, insetX);
     draw();
   });
 
@@ -331,12 +333,14 @@ export function LabelLayer({
               visibility: 'hidden',
               width: 'max-content',
               boxSizing: 'border-box',
-              borderRadius: 5,
+              borderRadius: 8,
               borderWidth: 1,
               borderStyle: 'solid',
               whiteSpace: 'nowrap',
-              fontFamily: 'ui-monospace, "SF Mono", Menlo, monospace',
-              letterSpacing: '0.02em',
+              fontFamily: 'var(--font-sans)',
+              fontWeight: 600,
+              fontVariantNumeric: 'tabular-nums',
+              boxShadow: '0 2px 8px rgba(18,32,43,0.10)',
               background: SCENE_TOKENS.labelSurface,
               transition: reducedMotion ? 'none' : 'opacity 140ms ease-out',
             }}

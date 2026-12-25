@@ -1,323 +1,202 @@
-/* ── Thermal Arteries — base + structural layout ───────────────────────────
-   Token scale lives in ui/tokens.css; component presentation in
-   ui/components.css. This file owns only the shell grid, the rail/plate
-   containers, and tier behaviour — so layout rules always win over
-   presentation (they are declared last).
-
-   The prototype's own visual language: a dark, matte operations console,
-   independent of the portfolio's editorial brand. */
+/* ── Thermal Arteries ──────────────────────────────────────────────────────
+   ≥1024  the model fills the window and panels float over it
+   <1024  one scrolling column (basic; the phone layout is separate work) */
+@import "@fontsource-variable/hanken-grotesk";
 @import "./ui/tokens.css";
-@import "./ui/components.css";
-
-:root {
-  /* Rail module padding. Shared with components.css, where expanded asset
-     rows bleed by exactly this amount to reach the rail edge. */
-  --module-pad: 14px;
-  font-family: var(--font-sans);
-}
 
 * { box-sizing: border-box; }
-html, body, #root { margin: 0; }
-
+html, body, #root { height: 100%; margin: 0; }
 body {
-  background: var(--shell);
+  background: var(--field);
   color: var(--ink);
-  /* Operations readout: every changing figure is tabular, so digits never
-     re-flow as values update. */
+  font: 400 14px/1.4 var(--font-sans);
   font-variant-numeric: tabular-nums;
+  -webkit-font-smoothing: antialiased;
 }
-
+h1, h2, p, ul, ol { margin: 0; padding: 0; }
+ul, ol { list-style: none; }
+button { font: inherit; color: inherit; cursor: pointer; }
+svg { flex: none; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .visually-hidden {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  margin: -1px;
-  padding: 0;
-  border: 0;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
+  position: absolute; width: 1px; height: 1px; margin: -1px;
+  overflow: hidden; clip-path: inset(50%); white-space: nowrap;
 }
 
-/* ── Tier-conditional page scroll ─────────────────────────────────────────
-   At ≥1024 the shell owns the viewport and the rails scroll internally;
-   below that the page scrolls normally. */
+/* ── Panel ────────────────────────────────────────────────────────────────── */
+.panel {
+  background: var(--panel);
+  border-radius: var(--r-panel);
+  box-shadow: var(--lift);
+}
+.side .panel { padding: 16px; }
+.panel__head { margin-bottom: 12px; }
+.panel h2 { font-size: 15px; font-weight: 650; letter-spacing: -0.005em; }
+.note { font-size: 13px; line-height: 1.45; color: var(--ink-2); }
+
+/* ── Buttons ──────────────────────────────────────────────────────────────── */
+.btn, .icon-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  height: 38px; padding: 0 12px;
+  font-weight: 600; white-space: nowrap;
+  background: var(--well); border: 0; border-radius: var(--r-ctl);
+  transition: background var(--dur) var(--ease);
+}
+.icon-btn { width: 40px; height: 40px; padding: 0; }
+.btn:hover, .icon-btn:hover:not(:disabled) { background: var(--well-hover); }
+.icon-btn:disabled { color: #9aa5ad; cursor: not-allowed; }
+.btn--float { background: var(--panel); box-shadow: var(--lift); }
+.btn--float:hover { background: var(--panel-solid); }
+
+/* ── Scene ────────────────────────────────────────────────────────────────── */
+.scene { position: relative; }
+.scene canvas { opacity: 0; transition: opacity 500ms var(--ease); }
+.scene[data-ready] canvas { opacity: 1; }
+.scene__loading { position: absolute; inset: 0; display: grid; place-items: center; color: var(--ink-2); }
+.scene-fallback { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; text-align: center; }
+.scene-fallback__title { font-weight: 650; font-size: 16px; }
+
+/* ── Top bar ──────────────────────────────────────────────────────────────── */
+.brand h1 { font-size: 21px; font-weight: 700; letter-spacing: -0.02em; line-height: 1.15; }
+.brand p { color: var(--ink-2); font-size: 13px; }
+.top__actions { position: relative; display: flex; gap: 8px; justify-content: flex-end; }
+
+.time { display: flex; align-items: center; gap: 14px; padding: 9px; }
+.time__play {
+  display: grid; place-items: center; width: 42px; height: 42px; flex: none;
+  color: #fff; background: var(--accent); border: 0; border-radius: 50%;
+  transition: background var(--dur) var(--ease);
+}
+.time__play:hover { background: #135179; }
+.time__now { display: grid; line-height: 1.25; min-width: 54px; }
+.time__now strong { font-size: 15px; font-weight: 650; white-space: nowrap; }
+.time__now span { font-size: 13px; color: var(--ink-2); }
+.time__track { flex: 1; display: grid; grid-template-columns: repeat(4, minmax(64px, 1fr)); gap: 5px; }
+.time__track li { font-size: 12px; font-weight: 600; color: var(--ink-3); }
+.time__track em { font-style: normal; font-weight: 400; }
+.time__track [data-state="now"] { color: var(--ink); }
+.time__bar { display: block; height: 5px; margin-bottom: 5px; border-radius: 3px; background: #d5dce0; overflow: hidden; }
+.time__track [data-state="past"] .time__bar { background: #7f97a7; }
+.time__bar i { display: block; height: 100%; background: var(--accent); transform-origin: left; }
+.time__bar i.is-playing { animation: fill linear both; }
+@keyframes fill { from { transform: scaleX(0); } }
+@media (prefers-reduced-motion: reduce) { .time__bar i.is-playing { animation: none; } }
+
+.about { position: absolute; top: 48px; right: 0; z-index: 5; width: 380px; max-width: calc(100vw - 32px); padding: 20px; background: var(--panel-solid); }
+.about h2 { font-size: 17px; margin-bottom: 10px; }
+.about p, .about li { font-size: 14px; line-height: 1.5; color: var(--ink-2); }
+.about p + p, .about ul { margin-top: 10px; }
+.about ul { padding-left: 18px; list-style: disc; }
+.about li + li { margin-top: 5px; }
+.about__close { position: absolute; top: 10px; right: 10px; background: none; }
+
+/* ── Metrics ──────────────────────────────────────────────────────────────── */
+.metric { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 7px 10px; padding: 11px 0; border-top: 1px solid var(--rule); }
+.metric:last-child { padding-bottom: 0; }
+.metric__label { display: flex; align-items: center; gap: 7px; color: var(--ink-2); }
+.metric__value { font-size: 23px; font-weight: 650; letter-spacing: -0.02em; line-height: 1; }
+.metric__value small { margin-left: 2px; font-size: 14px; font-weight: 500; letter-spacing: 0; }
+.metric__value[data-tone="temp"] { color: var(--c-temp); }
+.metric__value[data-tone="comfort"] { color: var(--c-comfort); }
+.metric__value[data-tone="warn"] { color: var(--c-warn); }
+.metric--hero { display: block; padding-top: 0; border-top: 0; }
+.metric--hero .metric__value { display: block; margin-top: 5px; font-size: 38px; font-weight: 700; letter-spacing: -0.035em; }
+.metric__note { grid-column: 1 / -1; padding: 6px 9px; font-size: 13px; font-weight: 550; color: var(--c-warn); background: var(--c-warn-soft); border-radius: 7px; }
+.meter { grid-column: 1 / -1; height: 6px; border-radius: 3px; background: #e1e6e9; overflow: hidden; }
+.meter > div { height: 100%; transform-origin: left; background: var(--c-temp); transition: transform 500ms var(--ease); }
+.meter[data-tone="comfort"] > div { background: var(--c-comfort); }
+.meter[data-tone="warn"] > div { background: var(--c-warn); }
+.meter[data-tone="warn"] { background: #f3dcc0; }
+
+/* ── History ──────────────────────────────────────────────────────────────── */
+.hist li { display: flex; justify-content: space-between; gap: 10px; padding: 8px 0; border-top: 1px solid var(--rule); font-weight: 550; }
+.hist li:first-child { padding-top: 0; border-top: 0; }
+.hist small { display: block; font-size: 12px; font-weight: 400; color: var(--ink-3); }
+.hist b { font-weight: 600; }
+
+/* ── Goals ────────────────────────────────────────────────────────────────── */
+.goals { display: grid; gap: 6px; }
+.goal { display: flex; align-items: center; gap: 11px; padding: 8px; text-align: left; line-height: 1.25; background: none; border: 0; border-radius: 11px; box-shadow: inset 0 0 0 1px var(--rule); transition: background var(--dur) var(--ease); }
+.goal:hover { background: var(--well); }
+.goal__icon { display: grid; place-items: center; width: 38px; height: 38px; color: var(--accent); background: var(--accent-soft); border-radius: 8px; }
+.goal strong { display: block; font-weight: 620; }
+.goal small { font-size: 13px; color: var(--ink-3); }
+.goal[aria-checked="true"] { color: #fff; background: var(--accent); box-shadow: none; }
+.goal[aria-checked="true"] small { color: #c8dae6; }
+.goal[aria-checked="true"] .goal__icon { color: #fff; background: rgba(255, 255, 255, 0.16); }
+/* Autopilot off: the goal is remembered but nothing is running. */
+.goals[data-held] .goal[aria-checked="true"] { color: var(--ink); background: var(--well); box-shadow: inset 0 0 0 2px var(--rule-strong); }
+.goals[data-held] .goal[aria-checked="true"] small { color: var(--ink-3); }
+.goals[data-held] .goal[aria-checked="true"] .goal__icon { color: var(--ink-2); background: #dfe5e8; }
+
+.switch { display: flex; align-items: center; justify-content: space-between; width: 100%; margin: 10px 0 8px; padding: 8px 2px; font-weight: 600; background: none; border: 0; border-radius: 6px; }
+.switch i { position: relative; width: 42px; height: 24px; border-radius: 12px; background: #8895a0; transition: background var(--dur) var(--ease); }
+.switch i::after { content: ""; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: #fff; transition: transform var(--dur) var(--ease); }
+.switch[aria-checked="true"] i { background: var(--accent); }
+.switch[aria-checked="true"] i::after { transform: translateX(18px); }
+
+.stepper { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+.stepper output { font-size: 28px; font-weight: 680; letter-spacing: -0.02em; line-height: 1; }
+.stepper small { margin-left: 2px; font-size: 15px; font-weight: 500; }
+
+/* ── Dock ─────────────────────────────────────────────────────────────────── */
+.key { display: flex; align-items: center; justify-content: center; gap: 8px; margin-bottom: 10px; font-size: 13px; color: var(--ink-2); }
+.key span:first-child { margin-right: 4px; font-weight: 600; color: var(--ink); }
+.key i { width: 84px; height: 7px; border-radius: 4px; background: linear-gradient(90deg, var(--t-cool), var(--t-warm)); }
+.dock__row { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; padding: 6px; }
+.asset { display: grid; gap: 3px; width: 100%; height: 100%; padding: 9px 11px; text-align: left; line-height: 1.2; background: none; border: 0; border-radius: 10px; transition: background var(--dur) var(--ease); }
+.asset:hover { background: var(--well); }
+.asset__name { display: flex; align-items: center; gap: 5px; font-size: 13px; color: var(--ink-2); white-space: nowrap; }
+.asset strong { font-size: 18px; font-weight: 650; letter-spacing: -0.01em; }
+.asset small { font-size: 12px; color: var(--ink-3); white-space: nowrap; }
+.asset[data-on] small { font-weight: 600; color: var(--accent); }
+.asset[aria-pressed="true"] { background: var(--accent-soft); box-shadow: inset 0 0 0 2px var(--accent); }
+
+/* ── Desktop: floating ────────────────────────────────────────────────────── */
 @media (min-width: 1024px) {
-  html, body, #root { height: 100%; }
   body { overflow: hidden; }
+  .app { --side: 290px; --pad: 16px; position: relative; height: 100%; overflow: hidden; }
+  .scene { position: absolute; inset: 0; }
+  .scene__loading, .scene-fallback { padding-inline: calc(var(--side) + 32px); }
+  .top { position: absolute; z-index: 40; inset: var(--pad) var(--pad) auto; display: grid; grid-template-columns: var(--side) minmax(0, 1fr) var(--side); align-items: center; gap: 16px; pointer-events: none; }
+  .top > *, .top__actions > * { pointer-events: auto; }
+  .time { justify-self: center; width: min(100%, 640px); }
+  .side { position: absolute; z-index: 30; top: 92px; bottom: var(--pad); width: var(--side); display: flex; flex-direction: column; gap: 12px; pointer-events: none; }
+  .side > * { pointer-events: auto; }
+  .side--left { left: var(--pad); }
+  /* Padding, cancelled by the offsets, keeps scroll clipping off the shadows. */
+  .side--right { right: 0; width: calc(var(--side) + var(--pad) * 2); padding: 0 var(--pad) 40px; bottom: 0; overflow-y: auto; scrollbar-width: none; }
+  .history { min-height: 0; display: flex; flex-direction: column; }
+  .hist { min-height: 0; overflow-y: auto; scrollbar-width: thin; }
+  .dock { position: absolute; z-index: 30; bottom: var(--pad); left: calc(var(--side) + 32px); right: calc(var(--side) + 32px); max-width: 860px; margin-inline: auto; }
 }
+@media (min-width: 1024px) and (max-width: 1279.98px) {
+  .app { --side: 236px; --pad: 12px; }
+  .side .panel { padding: 13px; }
+  .top__actions .btn { padding: 0 10px; }
+  .time { gap: 9px; }
+  .time__track { grid-template-columns: repeat(4, minmax(30px, 1fr)); }
+  .time__track em, .asset small, .asset svg { display: none; }
+  .asset { padding: 8px 6px; }
+  .asset__name { font-size: 12px; }
+  .dock__row { grid-template-columns: 1.2fr 1fr 1fr 1fr 1.4fr; }
+}
+@media (min-width: 1024px) and (max-height: 760px) {
+  .history { display: none; }
+}
+
+/* ── Small screens: basic single column ───────────────────────────────────── */
 @media (max-width: 1023.98px) {
-  body { overflow-y: auto; }
-}
-
-/* ── Tier A/B — three columns ─────────────────────────────────────────────
-   Rails are clamped, so all surplus width above ~1600px flows to the centre
-   cell rather than widening the rails. */
-.shell {
-  --shell-pad: clamp(16px, 1.5vw, 24px);
-  --shell-gap: clamp(16px, 1.5vw, 24px);
-  --rail-w: clamp(300px, 22vw, 340px);
-  --plate-header-h: 44px;
-  --plate-legend-h: 36px;
-
-  /* `position: relative` here and on `.module` is load-bearing, not cosmetic:
-     `.visually-hidden` uses `position: absolute`, and without a positioned
-     ancestor its containing block is the initial containing block — which lets
-     it escape the rails' `overflow: auto` AND `body`'s clip, adding phantom
-     scrollable height to the viewport at tiers that must not scroll. */
-  position: relative;
-  display: grid;
-  grid-template-columns: var(--rail-w) minmax(640px, 1fr) var(--rail-w);
-  grid-template-rows: minmax(0, 1fr) auto;
-  grid-template-areas:
-    "monitor scene control"
-    "utility utility utility";
-  gap: var(--shell-gap);
-  padding: var(--shell-pad);
-  min-height: 0;
-}
-@media (min-width: 1024px) {
-  .shell { height: 100%; }
-}
-
-/* Continuous rail surface: the rail IS the surface, modules are subdivisions
-   of it separated by hairlines — not a stack of floating cards. */
-.rail {
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-  overflow: auto;
-  border-radius: var(--r-lg);
-  background: var(--surface);
-}
-.rail--monitor { grid-area: monitor; }
-.rail--control { grid-area: control; }
-.rail > * + * { border-top: 1px solid var(--rule); }
-
-.module {
-  position: relative;
-  padding: var(--module-pad);
-  min-width: 0;
-}
-/* Wraps rather than overflows: in the band tiers a module cell is ~165px, too
-   narrow for a label plus a status chip on one line. Truncating is not an
-   option when the meta carries a warning, so the chip drops to its own line
-   only where it must. */
-.module__head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: var(--sp-1) var(--sp-2);
-}
-.module__meta { white-space: nowrap; }
-.module__label { margin: 0; min-width: 0; }
-
-/* ── ScenePlate — three DOM rows ──────────────────────────────────────────
-   The canvas row contains WebGL only; header and legend are siblings, never
-   overlays, so the scene needs no reserved bands inside its rendering box.
-   Row heights are fixed per tier, so state changes in the header cannot
-   resize the canvas. */
-.plate-cell {
-  grid-area: scene;
-  display: grid;
-  min-height: 0;
-}
-.plate {
-  display: grid;
-  grid-template-rows: auto minmax(0, 1fr) auto;
-  grid-template-columns: minmax(0, 1fr);
-  min-width: 0;
-  min-height: 0;
-  overflow: hidden;
-  border-radius: var(--r-lg);
-  background: var(--plate);
-}
-.plate__header,
-.plate__legend {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-4);
-  padding: 0 var(--sp-4);
-  overflow: hidden;
-  white-space: nowrap;
-}
-.plate__header {
-  min-height: var(--plate-header-h);
-  border-bottom: 1px solid var(--rule);
-}
-.plate__legend {
-  min-height: var(--plate-legend-h);
-  border-top: 1px solid var(--rule);
-}
-/* Fixed row heights are a contract with the scene: the header and legend must
-   never wrap, or a longer route label (or an appearing selection) would change
-   the canvas height. Items truncate instead of wrapping. */
-.plate__header > *,
-.plate__legend > * {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.plate__title,
-.legend__geometry { flex: 0 1 auto; }
-/* The thermal key carries the provenance marker, so it must not be the
-   item that truncates — geometry absorbs the shortfall instead. */
-.legend__thermal { flex: 0 0 auto; }
-.plate__selected,
-.plate__hold,
-.plate__hint,
-.legend__item:first-child { flex: 0 0 auto; }
-.plate__hint { margin-left: auto; }
-
-/* min-width/min-height 0 + clipping are load-bearing: the WebGL <canvas> has
-   an intrinsic size, which would otherwise become this grid item's automatic
-   minimum and stop the scene box from ever shrinking when the container
-   narrows. */
-.plate__canvas {
-  position: relative;
-  min-width: 0;
-  min-height: 0;
-  overflow: hidden;
-}
-
-/* Scene failure fallback — occupies the canvas row only, so the rails stay
-   live when WebGL cannot start. */
-.scene-fallback {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  justify-content: center;
-  gap: var(--sp-2);
-  height: 100%;
-  padding: var(--sp-4);
-}
-.scene-fallback__title,
-.scene-fallback__note,
-.scene-fallback__detail { margin: 0; }
-.scene-fallback__reason { max-width: 46ch; margin: 0; }
-.scene-fallback__detail {
-  max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-/* ── Utility row ──────────────────────────────────────────────────────────── */
-.shell__utility { grid-area: utility; }
-.utility {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--sp-3);
-}
-.utility__note { margin: 0; }
-
-/* ── Tier C — 1024–1329: two columns ──────────────────────────────────────
-   The monitor rail becomes a band above the scene + a single scrolling
-   control rail. The scene keeps a wide box rather than being squeezed into a
-   third column below its 640px floor. */
-@media (max-width: 1329.98px) {
-  .shell {
-    --plate-header-h: 40px;
-    --plate-legend-h: 32px;
-  }
-}
-
-/* In the band tiers the monitor rail's height is set by its TALLEST module, so
-   Network Assets (five disclosure rows) must stay tighter than the metric
-   modules or it adds a second band row and steals height from the scene. */
-@media (min-width: 768px) and (max-width: 1329.98px) {
-  .arow__control { padding: 2px 0; font-size: var(--fs-label); }
-  .arow__value { font-size: var(--fs-label); }
-}
-
-@media (min-width: 1024px) and (max-width: 1329.98px) {
-  .shell {
-    --shell-pad: 16px;
-    --shell-gap: 16px;
-    --rail-w: 320px;
-    grid-template-columns: minmax(0, 1fr) var(--rail-w);
-    grid-template-rows: auto minmax(0, 1fr) auto;
-    grid-template-areas:
-      "monitor monitor"
-      "scene   control"
-      "utility utility";
-  }
-  .rail--monitor {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(148px, 1fr));
-    align-items: start;
-    overflow: visible;
-  }
-  .rail--monitor > * + * {
-    border-top: 0;
-    border-left: 1px solid var(--rule);
-  }
-}
-
-/* ── Tier D — 768–1023: one column, page scrolls. ─────────────────────────── */
-@media (max-width: 1023.98px) {
-  .shell {
-    --shell-pad: 16px;
-    --shell-gap: 16px;
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: auto;
-    grid-template-areas:
-      "monitor"
-      "scene"
-      "control"
-      "utility";
-  }
-  .rail { overflow: visible; }
-  .rail--monitor {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(148px, 1fr));
-    align-items: start;
-  }
-  .rail--monitor > * + * {
-    border-top: 0;
-    border-left: 1px solid var(--rule);
-  }
-  .plate__canvas { height: clamp(320px, 44vh, 480px); }
-}
-
-/* ── Tier E — <768: one column, scene first. ──────────────────────────────
-   Rails become `display: contents` so modules from both rails can interleave
-   into a single ordered flow. NOTE: this reorders VISUAL order only — DOM and
-   tab order stay canonical, so sighted keyboard order diverges here. Resolving
-   that (matchMedia-driven DOM order) is Pass 3 scope. */
-@media (max-width: 767.98px) {
-  .shell {
-    --shell-pad: 12px;
-    --shell-gap: 10px;
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-areas: none;
-  }
-  .rail { display: contents; }
-  .rail > * + * { border-top: 0; }
-  .plate-cell,
-  .shell__utility { grid-area: auto; }
-  .module {
-    border-radius: var(--r-lg);
-    background: var(--surface);
-  }
-  .rail--monitor > * + * { border-left: 0; }
-  .plate__canvas { height: clamp(280px, 38vh, 360px); }
-  .legend__thermal { display: none; }
-  .utility { flex-direction: column; align-items: flex-start; }
-
-  .module--identity { order: 1; }
-  .plate-cell { order: 2; }
-  .module--directives { order: 3; }
-  .module--grid-intelligence { order: 4; }
-  .module--revenue { order: 5; }
-  .module--ambient { order: 6; }
-  .module--comfort { order: 7; }
-  .module--reserves { order: 8; }
-  .module--timeline { order: 9; }
-  .module--estate { order: 10; }
-  .module--assets { order: 11; }
-  .module--history { order: 12; }
-  .shell__utility { order: 13; }
+  .app { display: flex; flex-direction: column; gap: 12px; padding: 14px; }
+  .top { display: grid; gap: 12px; }
+  .top__actions { justify-content: flex-start; }
+  .about { left: 0; right: auto; }
+  .time { flex-wrap: wrap; }
+  .time__track { order: 3; flex-basis: 100%; grid-template-columns: repeat(4, 1fr); }
+  .time .btn { margin-left: auto; }
+  .scene { order: 1; height: 46vh; min-height: 300px; margin-inline: -14px; }
+  .side { order: 3; display: grid; gap: 12px; }
+  .side--right { order: 2; }
+  .dock { order: 2; }
+  .dock__row { grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); }
 }

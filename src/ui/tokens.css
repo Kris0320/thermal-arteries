@@ -1,89 +1,40 @@
-/* ── Slate Console — design tokens (Pass 2) ────────────────────────────────
-   Dark, matte, restrained. Two orthogonal scales:
-
-     1. NEUTRAL  carries all structure — surfaces, rules, text.
-     2. SEMANTIC carries state only, and is budgeted: no semantic hue may be
-        used as a panel background or as chrome.
-
-   Colour values mirror ui/tokens.ts by hand (CSS cannot import TS). Change
-   one, change the other in the same commit. */
-
+/* ── Daylight section — design tokens ──────────────────────────────────────
+   Scene-shared values mirror ui/tokens.ts by hand: change both. */
 :root {
-  /* Tells the UA to render scrollbars, focus rings and any native control
-     chrome on the dark side of the fence. */
-  color-scheme: dark;
+  color-scheme: light;
 
-  /* ── Surfaces, darkest → lightest ──────────────────────────────────────
-     The plate is deliberately the deepest region so the scene reads as a
-     well the rails sit around, never as a decorative backdrop. Its value
-     equals the scene's own clear colour so canvas and rows form one field. */
-  --plate: #0a0c10;
-  --shell: #0e1015;
-  --surface: #151a21;
-  --surface-raised: #1b212a;
-  --surface-sunken: #11151b;
+  --field: #dde3e5;
+  --panel: rgba(255, 255, 255, 0.94);
+  --panel-solid: #ffffff;
+  --well: #eef1f3;
+  --well-hover: #e4e9ec;
 
-  /* ── Ink ──────────────────────────────────────────────────────────────── */
-  --ink: #e6e9ee;
-  --ink-2: #b3bcc9;
-  --ink-3: #808b9a;
-  --ink-4: #5c6674;
+  --ink: #12202b;
+  --ink-2: #3d4c58;
+  --ink-3: #5a6975;
+  --rule: rgba(18, 32, 43, 0.1);
+  --rule-strong: rgba(18, 32, 43, 0.2);
 
-  /* ── Rules — hairlines do the work that borders and shadows used to ───── */
-  --rule: rgba(255, 255, 255, 0.07);
-  --rule-strong: rgba(255, 255, 255, 0.13);
-  --rule-accent: rgba(255, 255, 255, 0.24);
+  /* Interface accent: selection, primary action, "heat is going here". */
+  --accent: #0b3b5c;
+  --accent-soft: #e3edf4;
 
-  /* ── Semantic: STATE ONLY ─────────────────────────────────────────────
-     temp/comfort are MEASURE hues (what a metric is).
-     warn/critical are WARNING hues (something is wrong). */
-  --c-temp: #5b9cf6;
-  --c-comfort: #4ec98a;
-  --c-warn: #e0a33c;
-  --c-critical: #e0605a;
+  /* Measures and warnings. Text-safe on white (≥ 4.5:1). */
+  --c-temp: #1f66c8;
+  --c-comfort: #0b7a52;
+  --c-warn: #a14f00;
+  --c-warn-soft: #fdf0df;
 
-  /* Dim variants for meter tracks and chip borders — never solid fills. */
-  --c-temp-dim: rgba(91, 156, 246, 0.2);
-  --c-comfort-dim: rgba(78, 201, 138, 0.2);
-  --c-warn-dim: rgba(224, 163, 60, 0.22);
+  /* Thermal key: exactly what the pipes render. */
+  --t-cool: #2f7de1;
+  --t-warm: #17a673;
 
-  /* Focus is NEUTRAL by design: a focus ring must never be mistaken for a
-     warning state. */
-  --focus: #9fb3cc;
+  --r-panel: 14px;
+  --r-ctl: 9px;
+  --lift: 0 1px 2px rgba(18, 32, 43, 0.06), 0 10px 30px rgba(18, 32, 43, 0.1);
 
-  /* ── Spacing (4px base) ───────────────────────────────────────────────── */
-  --sp-1: 4px;
-  --sp-2: 8px;
-  --sp-3: 12px;
-  --sp-4: 16px;
-  --sp-5: 20px;
-  --sp-6: 24px;
-
-  /* ── Radii — small and institutional, not pill-shaped ─────────────────── */
-  --r-sm: 3px;
-  --r-md: 6px;
-  --r-lg: 10px;
-
-  /* ── Type ─────────────────────────────────────────────────────────────── */
-  --font-sans: ui-sans-serif, -apple-system, "Segoe UI", Roboto, sans-serif;
-  --font-mono: ui-monospace, "SF Mono", Menlo, monospace;
-
-  --fs-meta: 10px;
-  --fs-label: 11px;
-  --fs-compact: 12px;
-  --fs-body: 13px;
-  --fs-value-sm: 15px;
-  --fs-value: 26px;
-  --fs-hero: 34px;
-
-  --tracking-label: 0.1em;
-  --tracking-meta: 0.08em;
-
-  /* ── Motion ───────────────────────────────────────────────────────────── */
-  --dur: 240ms;
+  --font-sans: "Hanken Grotesk Variable", "Helvetica Neue", Arial, sans-serif;
+  --dur: 220ms;
   --ease: cubic-bezier(0.2, 0, 0.2, 1);
 }
-
-@media (prefers-reduced-motion: reduce) {
-  :root { --dur: 0ms; }
-}
+@media (prefers-reduced-motion: reduce) { :root { --dur: 0ms; } }

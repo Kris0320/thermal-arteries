@@ -8,19 +8,22 @@
 //   • orbit limited, damped, and NEVER auto-rotating.
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { OrbitControls } from '@react-three/drei';
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { Box3, MathUtils, Vector3, type PerspectiveCamera } from 'three';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { Box3, Fog, MathUtils, Vector3, type PerspectiveCamera } from 'three';
 import { SCENE_TOKENS } from '../ui/tokens';
 import { TwinScene } from './TwinScene';
 import { ARTERY_Z, BATTERY_X, ESTATE_X } from './network';
 
-const FOV = 32;
+const FOV = 26;
 
+/** Pixels of the canvas covered by floating panels, per side. */
+export interface Insets { x: number; top: number; bottom: number }
+const NO_INSETS: Insets = { x: 0, top: 0, bottom: 0 };
 
 /** Analytic bounds of the network (stable — no traversal, no first-frame pop). */
 const BOUNDS = new Box3(
-  new Vector3(BATTERY_X - 0.55, -0.05, ARTERY_Z[0] - 0.55),
-  new Vector3(ESTATE_X + 0.75, 1.55, ARTERY_Z[2] + 0.55),
+  new Vector3(BATTERY_X - 0.6, 0, ARTERY_Z[0] - 0.8),
+  new Vector3(ESTATE_X + 0.7, 1.9, ARTERY_Z[2] + 0.4),
 );
 const CENTER = BOUNDS.getCenter(new Vector3());
 /** The eight corners, used for a TIGHT fit. A bounding-sphere fit badly
@@ -35,12 +38,10 @@ const CORNERS: Vector3[] = (() => {
   return pts;
 })();
 
-/** Aspect-aware default orientation: near-square canvases read better from a
- *  higher, more diagonal view; wide/short ones from a lower, flatter one. */
-function orientationFor(aspect: number) {
-  if (aspect < 1.15) return { azimuth: 45, elevation: 36 };
-  if (aspect <= 1.45) return { azimuth: 35, elevation: 28 };
-  return { azimuth: 30, elevation: 21 };
+/** Seen from the south-west: both cut faces of the ground are then behind the
+ *  network, and the spur visibly runs into the street the estate stands on. */
+function orientationFor(_aspect: number) {
+  return { azimuth: -33, elevation: 29 };
 }
 
 const _right = new Vector3();
@@ -93,16 +94,23 @@ export const __framing = { FOV, BOUNDS, CENTER, CORNERS, fitDistance, orientatio
 function CameraRig({
   controls,
   interactive,
+  insets,
 }: {
+  insets: Insets;
   controls: React.MutableRefObject<any>;
   interactive: boolean;
 }) {
   const camera = useThree((s) => s.camera) as PerspectiveCamera;
   const { width, height } = useThree((s) => s.size);
+  const scene = useThree((s) => s.scene);
   const framed = useRef(false);
 
   useLayoutEffect(() => {
-    const aspect = width / Math.max(1, height);
+    // Fit to the part of the canvas the panels leave free, then widen the
+    // view so that part lands in the middle and the ground runs under them.
+    const freeW = Math.max(200, width - insets.x * 2);
+    const freeH = Math.max(200, height - insets.top - insets.bottom);
+    const aspect = freeW / freeH;
 
     // First frame uses the aspect-appropriate orientation; later resizes keep
     // whatever angle the operator has orbited to and only correct distance.
@@ -113,25 +121,30 @@ function CameraRig({
           return directionFor(azimuth, elevation);
         })();
 
-    const dist = fitDistance(aspect, dir);
+    const dist = fitDistance(aspect, dir) * (height / freeH) * 0.86;
     camera.position.copy(CENTER).addScaledVector(dir, dist);
     framed.current = true;
+    // Haze scales with the framing, so small windows are not washed out.
+    if (scene.fog instanceof Fog) {
+      scene.fog.near = dist * 1.05;
+      scene.fog.far = dist * 2.3;
+    }
 
     camera.fov = FOV;
     camera.near = 0.1;
     camera.far = dist * 6;
-    camera.updateProjectionMatrix();
+    camera.setViewOffset(width, height, 0, (insets.bottom - insets.top) / 2 - freeH * 0.045, width, height);
     camera.lookAt(CENTER);
 
     if (controls.current) {
       controls.current.target.copy(CENTER);
-      controls.current.minDistance = dist * 0.55;
-      controls.current.maxDistance = dist * 1.8;
+      controls.current.minDistance = dist * 0.5;
+      controls.current.maxDistance = dist * 1.35;
       controls.current.update();
     }
     // `interactive` remounts the controls, so they need their target and limits
     // again; it also returns an inert plate to a full, unzoomed framing.
-  }, [camera, width, height, controls, interactive]);
+  }, [camera, width, height, controls, interactive, insets, scene]);
 
   return null;
 }
@@ -162,6 +175,18 @@ function usePrefersReducedMotion() {
   return reduced;
 }
 
+/** Reports the first drawn frame, and freezes the shadow map after a few. */
+function FirstFrame({ onReady }: { onReady?: () => void }) {
+  const gl = useThree((s) => s.gl);
+  const n = useRef(0);
+  useFrame(() => {
+    n.current += 1;
+    if (n.current === 2) onReady?.();
+    if (n.current === 10) gl.shadowMap.autoUpdate = false;
+  });
+  return null;
+}
+
 /** Keeps damped orbit responsive without a permanent render loop cost. */
 function ControlsTick({ controls }: { controls: React.MutableRefObject<any> }) {
   // Priority −1: settle the camera before LabelLayer projects from it.
@@ -174,46 +199,70 @@ function ControlsTick({ controls }: { controls: React.MutableRefObject<any> }) {
  * a touch drag scrolls the page), no raycasting or picking, still route collars
  * instead of travelling bands, and DPR 1. Selection made elsewhere still shows.
  */
-export function TwinCanvas({ interactive = true }: { interactive?: boolean } = {}) {
+const PIXEL_BUDGET = 2_300_000;
+function dprForWindow() {
+  const { innerWidth: w, innerHeight: h } = window;
+  if (w < 1024) return 1.25;
+  return Math.max(1, Math.min(1.75, Math.sqrt(PIXEL_BUDGET / (w * h))));
+}
+
+export function TwinCanvas({
+  interactive = true,
+  insets = NO_INSETS,
+  onReady,
+}: { interactive?: boolean; insets?: Insets; onReady?: () => void } = {}) {
   const controls = useRef<any>(null);
   const visible = useDocumentVisible();
   const reducedMotion = usePrefersReducedMotion();
 
-  // Integrated GPUs are the realistic target, and total cost scales with
-  // canvasArea × dpr² — so the ceiling DROPS on the widest layouts, where the
-  // canvas is largest. Measured on Intel UHD 630 at 2048: DPR 1.75 gave a
-  // 3.77Mpx buffer at ~47fps; 1.5 brings that to ~2.8Mpx.
-  const dprCap = useMemo(() => {
-    if (typeof window === 'undefined') return 1.5;
-    const w = window.innerWidth;
-    if (w < 700) return 1.25; // small canvas, keep text crisp cheaply
-    if (w < 1600) return 1.75;
-    return 1.5; // widest layouts: biggest canvas, so cap harder
+  // Integrated GPUs are the realistic target and cost scales with pixels drawn.
+  // On desktop the canvas is the whole window, so cap the buffer itself.
+  const [dprCap, setDprCap] = useState(dprForWindow);
+  useEffect(() => {
+    const on = () => setDprCap(dprForWindow());
+    window.addEventListener('resize', on);
+    return () => window.removeEventListener('resize', on);
   }, []);
 
-  const defaultAzimuth = MathUtils.degToRad(45);
+  const defaultAzimuth = MathUtils.degToRad(orientationFor(1).azimuth);
 
   return (
     <Canvas
-      camera={{ fov: FOV, position: [7, 5, 8] }}
+      shadows="percentage"
+      flat
+      camera={{ fov: FOV, position: [-8, 8, 12] }}
       dpr={interactive ? [1, dprCap] : 1}
       frameloop={visible ? 'always' : 'never'}
       // `default` (not `high-performance`): on dual-GPU Macs the latter forces
-      // the discrete card. This scene is ~40 meshes with no post-processing, so
-      // the integrated GPU is ample and stays cooler and cheaper on memory.
+      // the discrete card. With no post-processing
+      // the integrated GPU copes, and stays cooler and cheaper on memory.
       gl={{ antialias: true, powerPreference: 'default' }}
     >
       {/* Must equal tokens.plate, or a seam appears against the header/legend rows. */}
       <color attach="background" args={[SCENE_TOKENS.plate]} />
 
-      {/* Ambient lowered from 0.62 → 0.44 so form reads through shading rather
-          than flat fill; key raised, plus a low rim for edge separation. */}
-      <ambientLight intensity={0.44} />
-      <directionalLight position={[6, 9, 5]} intensity={1.18} />
-      <directionalLight position={[-7, 4, -5]} intensity={0.3} />
-      <directionalLight position={[-2, 3.5, -8]} intensity={0.22} />
+      <fog attach="fog" args={[SCENE_TOKENS.plate, 24, 50]} />
 
-      <TwinScene reducedMotion={reducedMotion} interactive={interactive} />
+      {/* Daylight: soft sky plus one sun. The sun's shadow is rendered once and
+          kept, because nothing that casts one ever moves. */}
+      <hemisphereLight args={['#FFFFFF', '#CFC8BC', 2.0]} />
+      <directionalLight
+        position={[-7, 12, 6]}
+        intensity={1.9}
+        color="#FFF6E8"
+        castShadow
+        shadow-mapSize={[2048, 2048]}
+        shadow-camera-left={-13}
+        shadow-camera-right={13}
+        shadow-camera-top={11}
+        shadow-camera-bottom={-9}
+        shadow-camera-far={40}
+        shadow-bias={-0.0004}
+        shadow-normalBias={0.02}
+        shadow-radius={5}
+      />
+
+      <TwinScene reducedMotion={reducedMotion} interactive={interactive} insetX={insets.x} />
 
       {interactive && (
         <>
@@ -224,15 +273,16 @@ export function TwinCanvas({ interactive = true }: { interactive?: boolean } = {
             enableDamping
             dampingFactor={0.08}
             autoRotate={false}
-            minPolarAngle={MathUtils.degToRad(15)}
-            maxPolarAngle={MathUtils.degToRad(68)}
-            minAzimuthAngle={defaultAzimuth - MathUtils.degToRad(80)}
-            maxAzimuthAngle={defaultAzimuth + MathUtils.degToRad(80)}
+            minPolarAngle={MathUtils.degToRad(30)}
+            maxPolarAngle={MathUtils.degToRad(72)}
+            minAzimuthAngle={defaultAzimuth - MathUtils.degToRad(42)}
+            maxAzimuthAngle={defaultAzimuth + MathUtils.degToRad(42)}
           />
           <ControlsTick controls={controls} />
         </>
       )}
-      <CameraRig controls={controls} interactive={interactive} />
+      <CameraRig controls={controls} interactive={interactive} insets={insets} />
+      <FirstFrame onReady={onReady} />
     </Canvas>
   );
 }

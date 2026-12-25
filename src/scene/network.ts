@@ -11,10 +11,15 @@ import type { AssetId } from '../state/twinStore';
 
 // ── Plan constants ────────────────────────────────────────────────────────
 /** Y of every horizontal pipe centreline. */
-export const PIPE_Y = 0.22;
-export const PIPE_R = 0.17;
+export const PIPE_Y = 0.32;
+export const PIPE_R = 0.24;
+/** Street level. The estate stands on it; everything else is in the cutting. */
+export const STREET_Y = 1.25;
+/** The two cut faces of the ground: behind the network, and east of it. */
+export const CUT_Z = -2.75;
+export const CUT_X = 3.25;
 /** Slightly fatter so a junction reads as a fitting, not an overlap. */
-export const JUNCTION_R = 0.235;
+export const JUNCTION_R = 0.31;
 
 /** Three primary artery runs (constant Z, running along X). */
 export const ARTERY_Z = [-1.9, 0, 1.9] as const;
@@ -25,8 +30,8 @@ export const ARTERY_X1 = 2.9;
 export const CROSS_X = [-1.5, 1.5] as const;
 
 /** Terminal node anchors on the centre artery. */
-export const BATTERY_X = -3.75;
-export const ESTATE_X = 3.75;
+export const BATTERY_X = -3.85;
+export const ESTATE_X = 4.05;
 
 export type EdgeKind = 'artery' | 'cross' | 'spur' | 'riser';
 
@@ -88,7 +93,7 @@ function buildEdges(): PipeEdge[] {
     id: 'spur-estate',
     kind: 'spur',
     from: [ARTERY_X1, PIPE_Y, 0],
-    to: [ESTATE_X - 0.3, PIPE_Y, 0],
+    to: [CUT_X + 0.1, PIPE_Y, 0],
     radius: PIPE_R * 0.92,
     row: 6,
   });
@@ -115,13 +120,13 @@ export interface FarmAnchor {
 
 /** Farms sit ON the network: two on cross-run junctions, one mid-span. */
 export const FARM_ANCHORS: FarmAnchor[] = [
-  { id: 'farm-1', base: [CROSS_X[0], PIPE_Y, ARTERY_Z[0]], riserTop: 0.62 },
-  { id: 'farm-2', base: [0, PIPE_Y, ARTERY_Z[1]], riserTop: 0.62 },
-  { id: 'farm-3', base: [CROSS_X[1], PIPE_Y, ARTERY_Z[2]], riserTop: 0.62 },
+  { id: 'farm-1', base: [CROSS_X[0], PIPE_Y, ARTERY_Z[0]], riserTop: 0.72 },
+  { id: 'farm-2', base: [0, PIPE_Y, ARTERY_Z[1]], riserTop: 0.72 },
+  { id: 'farm-3', base: [CROSS_X[1], PIPE_Y, ARTERY_Z[2]], riserTop: 0.72 },
 ];
 
 export const BATTERY_ANCHOR: [number, number, number] = [BATTERY_X, PIPE_Y + 0.06, 0];
-export const ESTATE_ANCHOR: [number, number, number] = [ESTATE_X, PIPE_Y, 0];
+export const ESTATE_ANCHOR: [number, number, number] = [ESTATE_X, STREET_Y, 0];
 /** Three risers — the source estate reads as a multi-prong manifold. */
 export const ESTATE_PRONG_Z = [-0.46, 0, 0.46] as const;
 

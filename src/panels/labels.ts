@@ -1,27 +1,24 @@
-// Presentation-only label maps — the UI half of the "internal values stay
-// semantic, labels are separate" rule already used by DIRECTIVE_LABELS /
-// STATUS_LABELS / SEASON_LABELS in state/selectors.ts.
-//
-// Nothing here is state, and nothing here is derived: TwinState v2 is
-// untouched. Farm labels are NOT duplicated — they are read from the store,
-// which owns them (`Farm.label`).
-import type { AssetId, Farm, GridStatus, HeatDestination } from '../state/twinStore';
+// ── Presentation labels for contract enums ────────────────────────────────
+import type { HeatDestination, OperationalStatus } from '../state/twinStore';
 
-export const GRID_STATUS_LABELS: Record<GridStatus, string> = {
-  nominal: 'Nominal',
-  load_shedding: 'Load shedding',
-};
-
+/** Sentence fragments: "Heat is going to …". */
 export const DESTINATION_LABELS: Record<HeatDestination, string> = {
-  battery: 'Subterranean battery',
+  battery: 'Heat battery',
   farms: 'Vertical farms',
   estate: 'Housing estate',
-  paused: 'Paused',
+  paused: 'Nowhere, on hold',
 };
 
-/** Farm names come from the store; only the two non-farm assets need labels. */
-export function assetLabel(id: AssetId, farms: Farm[]): string {
-  const farm = farms.find((f) => f.id === id);
-  if (farm) return farm.label;
-  return id === 'heat-battery' ? 'Heat Battery' : 'Estate Feed';
-}
+/** The contract's status names are operator jargon; visitors read these. */
+export const STATUS_PLAIN: Record<OperationalStatus, string> = {
+  subsurface_stabilisation: 'Heat stored underground',
+  surface_extraction: 'Heat sent to the surface',
+  manual_hold: 'On hold',
+};
+
+export const DESTINATION_NOTES: Record<HeatDestination, string> = {
+  battery: 'Heat is being stored underground, which cools the tunnels.',
+  farms: 'Heat is going up to the three farms.',
+  estate: 'Heat is going to the housing estate.',
+  paused: 'Autopilot is off, so no heat is being moved.',
+};

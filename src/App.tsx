@@ -1,76 +1,55 @@
-import { TwinCanvas } from './scene/TwinCanvas';
-import { ScenePlate } from './ui/layout';
+import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import { SceneBoundary } from './ui/SceneBoundary';
-import {
-  IdentityStatus,
-  Revenue,
-  AmbientTemp,
-  Comfort,
-  EnergyReserves,
-  NetworkAssets,
-  ScenePlateHeader,
-  SceneLegend,
-  Directives,
-  GridIntelligence,
-  FiscalTimeline,
-  EstateFeed,
-  OperationalHistory,
-  UtilityRow,
-} from './panels';
+import { AssetDock, Directives, EstateFeed, Metrics, OperationalHistory, TopBar } from './panels';
 
-/**
- * Layout shell only — no panel markup, no numbers, no colour decisions.
- *
- * DOM order below IS the canonical reading order and the tab order:
- *
- *   monitor rail  identity → revenue → ambient → comfort → reserves → assets
- *   scene         plate header · canvas · plate legend
- *   control rail  directives+ATO → grid intelligence → timeline → estate → history
- *   utility       provenance + reset
- *
- * Tiers (index.css):
- *   ≥1330  three columns, rails scroll internally, no page scroll
- *   1024–1329  two columns — monitor rail becomes a band above scene + rail
- *   768–1023   one column, page scrolls
- *   <768       one column, scene first (visual order only, via CSS `order`)
- */
+// The 3D bundle is by far the heaviest part; the panels should not wait for it.
+const TwinCanvas = lazy(() => import('./scene/TwinCanvas').then((m) => ({ default: m.TwinCanvas })));
+
+/** How much of the full-bleed canvas the floating panels cover, per tier.
+ *  Keep in step with the widths in index.css. */
+function insetsFor(w: number) {
+  if (w < 1024) return { x: 0, top: 0, bottom: 0 };
+  return { x: w < 1280 ? 262 : 322, top: 84, bottom: 138 };
+}
+
+function useInsets() {
+  const [insets, setInsets] = useState(() => insetsFor(window.innerWidth));
+  useEffect(() => {
+    const on = () => setInsets((p) => {
+      const n = insetsFor(window.innerWidth);
+      return n.x === p.x && n.top === p.top ? p : n;
+    });
+    window.addEventListener('resize', on);
+    return () => window.removeEventListener('resize', on);
+  }, []);
+  return insets;
+}
+
+/** The model fills the window; everything else floats over it. */
 export default function App() {
+  const insets = useInsets();
+  const [ready, setReady] = useState(false);
+  const onReady = useCallback(() => setReady(true), []);
   return (
-    <div className="shell">
-      <h1 className="visually-hidden">
-        Thermal Arteries — Transport for London thermal grid operations
-      </h1>
-
-      <div className="rail rail--monitor">
-        <IdentityStatus />
-        <Revenue />
-        <AmbientTemp />
-        <Comfort />
-        <EnergyReserves />
-        <NetworkAssets />
-      </div>
-
-      <main className="plate-cell">
-        <ScenePlate header={<ScenePlateHeader />} legend={<SceneLegend />}>
-          {/* Only the canvas is inside the boundary: a WebGL failure must not
-              take the eleven dashboard modules down with it. */}
-          <SceneBoundary>
-            <TwinCanvas />
-          </SceneBoundary>
-        </ScenePlate>
-      </main>
-
-      <div className="rail rail--control">
-        <Directives />
-        <GridIntelligence />
-        <FiscalTimeline />
-        <EstateFeed />
+    <div className="app">
+      <TopBar />
+      <div className="side side--left">
+        <Metrics />
         <OperationalHistory />
       </div>
-
-      <footer className="shell__utility">
-        <UtilityRow />
-      </footer>
+      <main className="scene" aria-label="3D model of the heat network" data-ready={ready || undefined}>
+        <SceneBoundary>
+          <Suspense fallback={null}>
+            <TwinCanvas insets={insets} onReady={onReady} />
+          </Suspense>
+          {!ready && <p className="scene__loading" role="status">Loading the 3D model</p>}
+        </SceneBoundary>
+      </main>
+      <div className="side side--right">
+        <Directives />
+        <EstateFeed />
+      </div>
+      <AssetDock />
     </div>
   );
 }
