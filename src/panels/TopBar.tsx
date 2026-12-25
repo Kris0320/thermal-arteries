@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { ChevronRight, Info, Palette, Pause, Play, RotateCcw, X } from 'lucide-react';
 import { useCopy, useLang } from '../i18n';
 import { useTwin } from '../state/twinStore';
+import { hideTip, showTip } from '../scene/tips';
 import { DesignRules } from './DesignRules';
 import { seasonForQuarter, selectSeason } from '../state/selectors';
 
@@ -38,12 +39,13 @@ export function Timeline() {
         <strong>{t.time.year(year)}</strong>
         <span>{t.seasons[season]}</span>
       </div>
-      <ol className="time__track">
+      <ol className="time__track" onPointerLeave={hideTip}>
         {QUARTERS.map((q) => (
           <li
             key={q}
             data-state={q < quarter ? 'past' : q === quarter ? 'now' : 'next'}
             aria-current={q === quarter ? 'step' : undefined}
+            onPointerEnter={(e) => { if (e.pointerType !== 'touch') showTip({ id: `q${q}`, by: e.currentTarget.getBoundingClientRect() }); }}
           >
             <span className="time__bar">
               {q === quarter && (

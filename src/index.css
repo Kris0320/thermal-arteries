@@ -296,7 +296,9 @@ a { color: var(--ink); }
   .time__now { display: flex; align-items: baseline; white-space: nowrap; }
   .time__now strong { font-size: 14px; }
   .time__now span::before { content: "·"; margin: 0 5px; }
-  .time__track li { font-size: 0; }
+  /* The whole height answers the pointer: the tip names the season. */
+  .time__track li { display: grid; align-content: center; height: 36px; font-size: 0; line-height: 0; }
+  .time__track li:hover .time__bar { filter: brightness(1.3); }
   .time__bar { margin: 0; }
   .time .btn { height: 30px; font-size: 13px; }
   .side { position: absolute; z-index: 30; top: 76px; bottom: var(--pad); width: var(--side); display: flex; flex-direction: column; gap: 12px; pointer-events: none; }

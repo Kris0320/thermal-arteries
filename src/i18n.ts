@@ -24,6 +24,7 @@ const en = {
     pause: 'Pause simulation',
     year: (n: number) => `Year ${n}`,
     next: 'Next quarter',
+    when: { past: 'already over', now: 'now', next: 'still to come' },
   },
   actions: { reset: 'Start again', rules: 'Design rules', about: 'About' },
   about: {
@@ -177,7 +178,7 @@ const zh: Copy = {
   close: '关闭',
   switchLanguage: '切换到英文',
   seasons: { winter: '冬季', spring: '春季', summer: '夏季', autumn: '秋季' },
-  time: { label: '时间', play: '播放模拟', pause: '暂停模拟', year: (n) => `第 ${n} 年`, next: '下一季度' },
+  time: { label: '时间', play: '播放模拟', pause: '暂停模拟', year: (n) => `第 ${n} 年`, next: '下一季度', when: { past: '已经过去', now: '现在', next: '还没到' } },
   actions: { reset: '重新开始', rules: '设计规则', about: '关于' },
   about: {
     title: '关于这个原型',

@@ -2,8 +2,8 @@
 // One element for the model and the panels. It never takes the pointer.
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import { useCopy, type Copy } from '../i18n';
-import { selectHeatDestination } from '../state/selectors';
-import { useTwin, type TwinState } from '../state/twinStore';
+import { seasonForQuarter, selectHeatDestination } from '../state/selectors';
+import { useTwin, type Quarter, type TwinState } from '../state/twinStore';
 import { isReading } from '../ui/numbers';
 import { hideTip, pointer, useTip, type Tip } from './tips';
 
@@ -17,6 +17,10 @@ function describe({ id, depthM }: Tip, t: Copy, s: TwinState): Words {
   switch (id) {
     case 'revenue': case 'temperature': case 'comfort': case 'reserves':
       return { name: t.metrics[id], text: readings[id] };
+    case 'q1': case 'q2': case 'q3': case 'q4': {
+      const q = Number(id[1]) as Quarter, when = q < s.quarter ? 'past' : q === s.quarter ? 'now' : 'next';
+      return { name: `Q${q} · ${t.seasons[seasonForQuarter(q)]}`, text: `${t.time.year(s.fiscalYear)} · ${t.time.when[when]}` };
+    }
     case 'train': return { name: p.train[0], text: p.train[1] };
     case 'tunnel-near': case 'tunnel-far':
       return { name: p.tunnel[0], text: p.tunnel[1], rows: [[t.metrics.temperature, degrees(s.ambientTempC)], [p.depth, p.metres(id === 'tunnel-near' ? 29 : 19)]] };
@@ -57,7 +61,7 @@ export function HoverTip({ narrow }: { narrow: boolean }) {
   const ref = useRef<HTMLDivElement>(null);
 
   const place = () => {
-    const el = ref.current, by = useTip.getState().tip?.by;
+    const el = ref.current, tip = useTip.getState().tip, by = tip?.by;
     if (!el) return;
     const w = el.offsetWidth, h = el.offsetHeight, { innerWidth: vw, innerHeight: vh } = window;
     if (narrow) {
@@ -68,6 +72,7 @@ export function HoverTip({ narrow }: { narrow: boolean }) {
     // Right of the pointer and below it; on the other side where there is no room.
     let x = by ? by.right + 8 : pointer.x + GAP, y = by ? by.top - 10 : pointer.y + GAP;
     if (x + w > vw - EDGE) x = by ? vw - EDGE - w : pointer.x - GAP - w;
+    if (by && /^q\d$/.test(tip!.id)) x = by.left + (by.width - w) / 2; // centred under its stretch of the bar
     if (by && x < by.right) y = by.bottom + 8; // no room beside it: underneath
     if (y + h > vh - EDGE) y = by ? vh - EDGE - h : pointer.y - GAP - h;
     el.style.transform = `translate(${Math.round(Math.max(EDGE, x))}px, ${Math.round(Math.max(EDGE, y))}px)`;

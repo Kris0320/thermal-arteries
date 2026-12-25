@@ -9,7 +9,10 @@ export type PartId = 'train' | 'tunnel-far' | 'tunnel-near' | 'pipe' | 'loop' | 
   | 'shaft-farm-1' | 'shaft-farm-2' | 'shaft-farm-3' | 'shaft-estate' | 'shaft-battery';
 export type ReadingId = 'revenue' | 'temperature' | 'comfort' | 'reserves';
 
-export type Tip = { id: AssetId | PartId | ReadingId; depthM?: number; /** Stands by this box; without one it follows the pointer. */ by?: DOMRect };
+/** A stretch of the season bar. */
+export type QuarterId = 'q1' | 'q2' | 'q3' | 'q4';
+
+export type Tip = { id: AssetId | PartId | ReadingId | QuarterId; depthM?: number; /** Stands by this box; without one it follows the pointer. */ by?: DOMRect };
 
 export const useTip = create<{ tip: Tip | null }>(() => ({ tip: null }));
 
@@ -19,16 +22,25 @@ export const pointer = { x: 0, y: 0, touch: false };
 /** Long enough that crossing the model on the way elsewhere shows nothing. */
 const DELAY_MS = 200;
 let timer: ReturnType<typeof setTimeout> | undefined;
+let latest: Tip | null = null;
 
 export function showTip(tip: Tip, now = false) {
   clearTimeout(timer);
+  latest = tip;
   // With a tip already open the visitor is reading: the next one comes at once.
   if (now || useTip.getState().tip) useTip.setState({ tip });
   else timer = setTimeout(() => useTip.setState({ tip }), DELAY_MS);
 }
 export function hideTip() {
   clearTimeout(timer);
+  latest = null;
   if (useTip.getState().tip) useTip.setState({ tip: null });
+}
+
+const PANEL_IDS: readonly string[] = ['revenue', 'temperature', 'comfort', 'reserves', 'q1', 'q2', 'q3', 'q4'];
+/** For the model, which learns late that the pointer has left it: a panel may have opened its own tip by then. */
+export function hideModelTip() {
+  if (!latest || !PANEL_IDS.includes(latest.id)) hideTip();
 }
 
 /** What a hit shape stands for. 'cover' only hides what is behind it. */

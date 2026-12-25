@@ -13,7 +13,7 @@ import { layers, lift, type LayerName } from './layers';
 import { ARTERY_Z, BLOCK, FLOOR_Y, PIPE_R, RISER_R, SLAB, STREET_Y, TRAIN, UNIT_M, rowY, type PipeEdge } from './network';
 import { NARROW } from './LabelLayer';
 import { trainX } from './Nodes';
-import { hideTip, pickPart, pointer, showTip, useTip, type HitPart, type PartId } from './tips';
+import { hideModelTip, hideTip, pickPart, pointer, showTip, useTip, type HitPart, type PartId } from './tips';
 
 const HIT_LAYER = 7;
 
@@ -66,7 +66,7 @@ export function Hits({ place, selected, pipes, shafts, onMiss }: {
     if (place && place !== selected) showTip({ id: place });
     else if (id) showTip({ id, depthM }, pointer.touch);
     else if (selected && narrow) showTip({ id: selected, by: boxOf(selected) }, true);
-    else hideTip();
+    else hideModelTip();
   }, [place, selected, id, depthM, narrow]);
   useEffect(() => hideTip, []);
   // With no hover to end, closing the tip is what lets go of the thing it was about.
