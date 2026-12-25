@@ -4,10 +4,10 @@
 // kept outside React so that opening it re-renders nothing.
 export type LayerName = 'surface' | 'tunnels' | 'store';
 
-/** Units each layer moves when fully open. The street stays level with the city
- *  and the rest sinks, so what is underground stays underground. The store needs
- *  the larger gap: closed, it shares the tunnels' floor. */
-const SHIFT: Record<LayerName, number> = { surface: 0, tunnels: -1, store: -5.5 };
+/** Units each layer rises when fully open. The section is drawn up out of the
+ *  ground: the store stays at the bottom of the cut, the rest lifts off it. The
+ *  store needs the larger gap: closed, it shares the tunnels' floor. */
+const RISE: Record<LayerName, number> = { store: 0, tunnels: 4.5, surface: 5.7 };
 const OPEN_SECONDS = 0.8;
 
 export const layers = {
@@ -26,4 +26,4 @@ export function stepLayers(dt: number, instant: boolean) {
   layers.open = t * t * t * (t * (t * 6 - 15) + 10);
 }
 
-export const lift = (name: LayerName, open = layers.open) => SHIFT[name] * open;
+export const lift = (name: LayerName, open = layers.open) => RISE[name] * open;

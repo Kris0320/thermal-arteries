@@ -1,16 +1,20 @@
 #!/usr/bin/env python3
 """Turn raw OpenStreetMap JSON (Overpass, `out tags geom`) into src/assets/city.bin.
 
-    python3 scripts/build-city.py <folder with buildings.json parts.json roads.json near.json>
+    python3 scripts/build-city.py <folder with buildings.json parts.json roads.json near.json park.json>
 
 Data (c) OpenStreetMap contributors, ODbL 1.0. Area: 51.488,-0.128,51.527,-0.058,
-plus near.json (all three kinds) for 51.4915,-0.0605,51.5005,-0.0505.
+plus near.json (all three kinds) for 51.4915,-0.0605,51.5005,-0.0505, and
+park.json (trees) for 51.4900,-0.0630,51.5010,-0.0480.
 
 Scene frame: 1 unit = 8 m, origin in Bermondsey, -z points to bearing -79 deg.
 city.bin is little-endian int16. Plan values are 1/4 m, heights 1/10 m.
-  [buildings, roads], then the two lists in that order
+  [buildings, roads, trees], then the three lists in that order
   building: n, base, kind, apex, then n * (x, z, top)     kind 0 plain 1 pyramid 2 dome
   road:     n, halfWidth, then n * (x, z)
+  tree:     x, z
+Every road is mapped except LANES: two drawn service lanes that tie the block
+to the real streets round it, in place of one mapped estate road.
 Buildings over the excavation are left out; the shader cuts the roads at its edge.
 """
 import json, math, re, struct, sys
@@ -19,6 +23,7 @@ from pathlib import Path
 LAT, LON, BEARING, UNIT = 51.4950, -0.0590, math.radians(-79), 8.0
 MX, MY = 111320 * math.cos(math.radians(LAT)), 111250
 BLOCK = (-5.2 * UNIT, 7.5 * UNIT, -3.2 * UNIT, 3.2 * UNIT)       # keep in step with BLOCK in network.ts
+SHIFT = -1.6 * UNIT                                               # sets the block beside the main road, not under it
 src = Path(sys.argv[1])
 near = json.load(open(src / 'near.json'))['elements']
 KEY = {'buildings.json': 'building', 'parts.json': 'building:part', 'roads.json': 'highway'}
@@ -27,11 +32,12 @@ def load(n):
     for e in json.load(open(src / n))['elements'] + near:
         if KEY[n] in e.get('tags', {}): seen[(e['type'], e['id'])] = e
     return list(seen.values())
+def on_block(p): return BLOCK[0] < p[0] < BLOCK[1] and BLOCK[2] < p[1] < BLOCK[3]
 def dug(p, m): return p[0] < BLOCK[1] + m and p[1] > BLOCK[2] - m    # the open excavation, as in Ground.tsx
 
 def scene(p):
     e, n = (p['lon'] - LON) * MX, (p['lat'] - LAT) * MY
-    return e * math.cos(BEARING) - n * math.sin(BEARING), -(e * math.sin(BEARING) + n * math.cos(BEARING))
+    return e * math.cos(BEARING) - n * math.sin(BEARING) + SHIFT, -(e * math.sin(BEARING) + n * math.cos(BEARING))
 
 def number(v):
     m = re.match(r'\s*(\d+(?:\.\d+)?)', str(v or ''))
@@ -140,10 +146,19 @@ for e, r in parts: emit(e, r, True)
 
 WIDTH = dict(trunk=7, primary=7, secondary=6, tertiary=5, unclassified=4, residential=3.5)
 roads = []
+LANES = [
+    [(-5.4, 2.85), (7.5, 2.85), (8.6, 2.6), (9.6, 1.7), (10.5, 0.8), (11.6, 0.1), (13.2, -0.6)],
+    [(3.24, 2.85), (3.24, -4.6), (3.5, -6.6), (4.4, -9.0)],
+]
+for lane in LANES:
+    roads.append([len(lane), 9] + [round(v * UNIT * 4) for p in lane for v in p])
+def replaced(p): return -1.95 * UNIT < p[0] < 12.8 * UNIT and -3.15 * UNIT < p[1] < 4.5 * UNIT and p[0] + p[1] * 0.62 > -3.2 * UNIT
 for e in load('roads.json'):
     run = []
     def flush():
         if len(run) > 1:
+            if len(run) < 3 and math.dist(run[0], run[-1]) < 8 and on_block(run[0]): # stub of a replaced road
+                run.clear(); return
             rec = [len(run), round(WIDTH[e['tags']['highway']] * 4)]
             for p in run: rec += [round(p[0] * 4), round(p[1] * 4)]
             roads.append(rec)
@@ -155,13 +170,19 @@ for e in load('roads.json'):
         n = max(1, int(math.dist(a, b) // (4 if min(math.hypot(*a), math.hypot(*b)) < 120 else 1e9)))
         fine += [(a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n) for k in range(n)]
     for p in fine + pts[-1:]:
-        if math.hypot(*p) < 1300: run.append(p)
+        if math.hypot(*p) < 1300 and not (e['tags']['highway'] in ('residential', 'unclassified') and replaced(p)): run.append(p)
         else: flush()
     flush()
 
+trees = []
+for e in json.load(open(src / 'park.json'))['elements']:
+    if e['type'] == 'node' and e.get('tags', {}).get('natural') == 'tree':
+        p = scene(e)
+        if math.hypot(*p) < 300 and not dug(p, 2): trees.append([round(p[0] * 4), round(p[1] * 4)])
+
 # Nearest first: hidden walls are then skipped by the depth test instead of being shaded.
 out.sort(key=lambda r: min(math.hypot(r[i], r[i + 1]) for i in range(4, len(r), 3)))
-flat = [len(out), len(roads)] + [v for l in (out, roads) for r in l for v in r]
+flat = [len(out), len(roads), len(trees)] + [v for l in (out, roads, trees) for r in l for v in r]
 data = struct.pack(f'<{len(flat)}h', *flat)
 (Path(__file__).parent.parent / 'src/assets/city.bin').write_bytes(data)
-print(len(out), 'buildings', stats, len(roads), 'roads', len(data) // 1024, 'KB', sum(r[0] for r in out), 'vertices')
+print(len(out), 'buildings', stats, len(roads), 'roads', len(trees), 'trees', len(data) // 1024, 'KB', sum(r[0] for r in out), 'vertices')

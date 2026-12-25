@@ -10,10 +10,12 @@ import { useMemo, useRef } from 'react';
 import {
   BackSide, BufferGeometry, CanvasTexture, DoubleSide, FileLoader, Float32BufferAttribute,
   ShaderMaterial, ShapeUtils, SRGBColorSpace, Vector2,
-  type Group, type Mesh, type MeshBasicMaterial, type MeshStandardMaterial,
+  MeshStandardMaterial,
+  type Group, type Mesh, type MeshBasicMaterial,
 } from 'three';
 import { ARTERY_X1, ARTERY_Z, BLOCK, CROSS_X, FLOOR_Y, STREET_Y, UNIT_M, rowY } from './network';
 import { layers, lift } from './layers';
+import { cityTrees } from './Street';
 import { Layer, Stretch } from './Layer';
 
 const CITY_URL = new URL('../assets/city.bin', import.meta.url).href;
@@ -27,16 +29,26 @@ const BASE_Y = FLOOR_Y - PLATE;
 const CX = (BLOCK.x0 + BLOCK.x1) / 2, CZ = (BLOCK.z0 + BLOCK.z1) / 2;
 const W = BLOCK.x1 - BLOCK.x0, D = BLOCK.z1 - BLOCK.z0;
 
-/** Distance haze: neutral, so that hue is left to the data. */
+/** Distance haze: a night blue, the same hue as the buildings. */
 const HAZE = /* glsl */ `
-  const vec3 HORIZON = vec3(0.0085, 0.0098, 0.0120);
+  const vec3 HORIZON = vec3(0.010, 0.034, 0.078);
   vec3 haze(vec3 col, float d) { return mix(col, HORIZON, 1.0 - exp(-max(0.0, d - 30.0) / 230.0)); }
 `;
 
+/** Few trees are mapped on these streets, so the ones that line the roads where
+ *  they leave the block are drawn in. */
+const STREET_TREES: [number, number][] = [
+  [2.75, -4.0], [3.75, -4.4], [2.8, -5.3], [3.85, -5.8], [2.95, -6.8], [-0.35, -4.0], [-1.9, -3.9], [0.4, -5.1], [-1.2, -5.0], [1.3, -6.2], [-0.3, -6.1],
+  [0.9, -3.9], [1.9, -4.7], [5.0, -4.0], [6.4, -4.3], [5.6, -5.0], [8.2, -2.4], [9.1, -1.0], [8.3, 0.4], [10.0, 0.0], [9.4, -3.0], [10.6, -1.6], [9.9, 2.5], [11.4, 1.2],
+  [-3.9, -4.1], [-5.0, -4.6], [-3.2, -5.2], [-6.3, -3.9], [-7.4, -4.3],
+];
+
 function decode(buffer: ArrayBuffer) {
   const d = new Int16Array(buffer);
-  const at = { i: 2 };
-  return { buildings: readBuildings(d, at, d[0]), roads: readRoads(d, at, d[1]) };
+  const at = { i: 3 };
+  const buildings = readBuildings(d, at, d[0]), roads = readRoads(d, at, d[1]);
+  const trees = Array.from({ length: d[2] }, (_, j) => [d[at.i + j * 2] * k, d[at.i + j * 2 + 1] * k] as [number, number]);
+  return { buildings, roads, trees: cityTrees([...trees, ...STREET_TREES]) };
 }
 
 const k = 0.25 / UNIT_M;
@@ -100,47 +112,92 @@ function readRoads(d: Int16Array, at: { i: number }, nr: number) {
     const n = d[i], half = d[i + 1] * k;
     i += 2;
     const P = Array.from({ length: n }, () => { const p = [d[i] * k, d[i + 1] * k]; i += 2; return p; });
+    let along = 0;
     for (let p = 1; p < n; p++) {
       const [ax, az] = P[p - 1], [bx, bz] = P[p], l = Math.hypot(bx - ax, bz - az) || 1;
       const ox = ((bz - az) / l) * half, oz = (-(bx - ax) / l) * half, y = STREET_Y + 0.012;
       const w = half * UNIT_M;
       rp.push(ax + ox, y, az + oz, bx + ox, y, bz + oz, bx - ox, y, bz - oz, ax + ox, y, az + oz, bx - ox, y, bz - oz, ax - ox, y, az - oz);
-      ra.push(-1, w, -1, w, 1, w, -1, w, 1, w, 1, w);
+      const s0 = along, s1 = (along += l * UNIT_M);
+      ra.push(-1, w, s0, -1, w, s1, 1, w, s1, -1, w, s0, 1, w, s1, 1, w, s0);
     }
   }
   at.i = i;
   const roads = new BufferGeometry();
   roads.setAttribute('position', new Float32BufferAttribute(rp, 3));
-  roads.setAttribute('aRoad', new Float32BufferAttribute(ra, 2));
+  roads.setAttribute('aRoad', new Float32BufferAttribute(ra, 3));
   return roads;
 }
 
-/** Unlit blocks: a roof a little lighter than the walls, and nothing else. */
+/** Night buildings with windows and thin light edges. Lamps and edges are held
+ *  at about half strength: clearly London, but behind the pipes. */
 const buildingMaterial = () => new ShaderMaterial({
   side: DoubleSide,
-  vertexShader: `attribute vec2 aWall; attribute vec3 aInfo; varying float vUp; varying vec3 vN; varying float vD; varying float vSeed;
-    void main() { vN = normal; vUp = aWall.y; vSeed = aInfo.z; vec4 mv = modelViewMatrix * vec4(position, 1.0); vD = -mv.z; gl_Position = projectionMatrix * mv; }`,
-  fragmentShader: `varying float vUp; varying vec3 vN; varying float vD; varying float vSeed; ${HAZE}
+  uniforms: { uDim: { value: 1 } },
+  vertexShader: /* glsl */ `
+    attribute vec2 aWall; attribute vec3 aInfo;
+    varying vec2 vWall; varying vec3 vInfo; varying vec3 vN; varying float vD;
     void main() {
-      float far = smoothstep(70.0, 220.0, vD);
-      float side = 0.5 + 0.5 * dot(vN, normalize(vec3(-0.75, 0.0, 0.66)));
-      vec3 col = vN.y > 0.9 ? vec3(0.0165, 0.0180, 0.0205) * (0.75 + 0.5 * vSeed)
-                            : vec3(0.0085, 0.0095, 0.0115) * (0.30 + 0.9 * side) * (0.55 + 0.45 * smoothstep(0.0, 14.0, vUp));
-      col *= 1.0 + far * 2.6;
-      gl_FragColor = vec4(haze(col, vD), 1.0);
+      vWall = aWall; vInfo = aInfo; vN = normal;
+      vec4 mv = modelViewMatrix * vec4(position, 1.0);
+      vD = -mv.z;
+      gl_Position = projectionMatrix * mv;
+    }`,
+  fragmentShader: /* glsl */ `
+    uniform float uDim; varying vec2 vWall; varying vec3 vInfo; varying vec3 vN; varying float vD;
+    ${HAZE}
+    float h1(vec3 p) { return fract(sin(dot(p, vec3(12.99, 78.23, 37.72))) * 43758.55); }
+    void main() {
+      float seed = vInfo.z;
+      vec3 blue = mix(vec3(0.030, 0.105, 0.27), vec3(0.055, 0.19, 0.44), seed);
+      float far = smoothstep(60.0, 220.0, vD);
+      vec3 col;
+      if (vN.y > 0.9) {
+        col = blue * (0.20 + 0.35 * seed);
+      } else {
+        float lit = 0.55 + 0.45 * abs(vN.x);
+        float up = clamp(vWall.y / max(vInfo.y, 1.0), 0.0, 1.0);
+        col = blue * lit * (0.10 + 0.42 * up * up);
+        // Real proportions: 3.2 m storeys, windows about every 2.4 m.
+        vec2 cell = vec2(vWall.x / 2.4, vWall.y / 3.2);
+        vec2 f = fract(cell);
+        vec2 w = fwidth(cell);
+        float sharp = clamp(1.3 - max(w.x, w.y) * 1.6, 0.0, 1.0);
+        float on = step(0.60, h1(vec3(floor(cell), floor(seed * 97.0))));
+        float win = step(0.28, f.x) * step(f.x, 0.72) * step(0.30, f.y) * step(f.y, 0.80);
+        vec3 lamp = mix(vec3(0.30, 0.52, 0.78), vec3(0.85, 0.72, 0.50), step(0.72, h1(vec3(floor(cell).yx, seed))));
+        col += 0.5 * lamp * mix(0.055 + 0.05 * far, win * (0.05 + on * 0.60), sharp);
+        // Corners and parapet: thin light lines, no wider than a pixel or two.
+        float e = min(vWall.x, vInfo.x - vWall.x), ew = fwidth(vWall.x) * 1.2 + 0.05;
+        float t = vInfo.y - vWall.y, tw = fwidth(vWall.y) * 1.2 + 0.05;
+        float line = max((1.0 - smoothstep(0.0, ew, e)) * 0.45 * (1.0 - 0.6 * far), 1.0 - smoothstep(0.0, tw, t));
+        col += vec3(0.10, 0.30, 0.62) * line * 0.42;
+        // The skyline has to survive two miles of haze.
+        col *= 1.0 + far * 1.3;
+      }
+      gl_FragColor = vec4(haze(col, vD) * uDim, 1.0);
       #include <colorspace_fragment>
     }`,
 });
 
-const roadMaterial = () => new ShaderMaterial({
+/** `part` picks which side of the block's edge is drawn: the same roads run
+ *  through both, and the block's share rises with the street. */
+type Part = 'city' | 'block' | 'floor';
+const clip = (part: Part) => (part === 'city' ? DUG : part === 'block' ? OFF_BLOCK : '');
+
+const roadMaterial = (part: Part) => new ShaderMaterial({
   side: DoubleSide,
-  vertexShader: `attribute vec2 aRoad; varying vec2 vR; varying vec2 vP; varying float vD;
+  vertexShader: `attribute vec3 aRoad; varying vec3 vR; varying vec2 vP; varying float vD;
     void main() { vR = aRoad; vP = position.xz; vec4 mv = modelViewMatrix * vec4(position, 1.0); vD = -mv.z; gl_Position = projectionMatrix * mv; }`,
-  fragmentShader: `varying vec2 vR; varying vec2 vP; varying float vD; ${HAZE}
+  fragmentShader: `varying vec3 vR; varying vec2 vP; varying float vD; ${HAZE}
     void main() {
-      ${DUG}
+      ${clip(part)}
       float x = abs(vR.x);
-      vec3 col = vec3(0.0062, 0.0070, 0.0085) + vec3(0.0100, 0.0115, 0.0140) * smoothstep(0.86, 0.93, x) * (1.0 - smoothstep(0.96, 1.0, x));
+      float near = 1.0 - smoothstep(30.0, 70.0, vD);
+      vec3 col = mix(vec3(0.0060, 0.0170, 0.0340), vec3(0.0135, 0.0370, 0.0700), near);
+      col += mix(vec3(0.0120, 0.0400, 0.0800), vec3(0.0420, 0.1150, 0.2050), near) * smoothstep(0.84, 0.91, x) * (1.0 - smoothstep(0.96, 1.0, x));
+      // dashed centre line, on roads wide enough for one, 3 m on and 3 m off
+      col += vec3(0.0500, 0.1050, 0.1650) * near * step(3.4, vR.y) * (1.0 - smoothstep(0.025, 0.045, x)) * step(0.5, fract(vR.z / 6.0));
       gl_FragColor = vec4(haze(col, vD), 1.0);
       #include <colorspace_fragment>
     }`,
@@ -148,15 +205,16 @@ const roadMaterial = () => new ShaderMaterial({
 
 /** Nothing of the city is drawn over the excavation. */
 const DUG = `if (vP.x < ${BLOCK.x1.toFixed(3)} && vP.y > ${BLOCK.z0.toFixed(3)}) discard;`;
+const OFF_BLOCK = `if (vP.x < ${BLOCK.x0.toFixed(3)} || vP.x > ${BLOCK.x1.toFixed(3)} || vP.y < ${BLOCK.z0.toFixed(3)} || vP.y > ${BLOCK.z1.toFixed(3)}) discard;`;
 
 /** Ground of the city, or the floor of the excavation with the block's light on it. */
-const groundMaterial = (floor = false) => new ShaderMaterial({
+const groundMaterial = (part: Part) => new ShaderMaterial({
   vertexShader: 'varying float vD; varying vec2 vP; void main() { vec4 w = modelMatrix * vec4(position, 1.0); vP = w.xz; vec4 mv = viewMatrix * w; vD = -mv.z; gl_Position = projectionMatrix * mv; }',
   fragmentShader: `varying float vD; varying vec2 vP; ${HAZE}
     void main() {
-      ${floor ? '' : DUG}
+      ${clip(part)}
       float d = length(max(abs(vP - vec2(${CX.toFixed(3)}, ${CZ.toFixed(3)})) - vec2(${(W / 2).toFixed(3)}, ${(D / 2).toFixed(3)}), 0.0));
-      vec3 col = vec3(0.0036, 0.0042, 0.0052) + ${floor ? 'vec3(0.020, 0.028, 0.040) * exp(-d * 0.75) + vec3(0.0075, 0.0090, 0.0115) * exp(-d * 0.13)' : 'vec3(0.0055, 0.0070, 0.0095) * exp(-d * 0.16)'};
+      vec3 col = vec3(0.0040, 0.0105, 0.0210) + ${part === 'floor' ? 'vec3(0.014, 0.036, 0.068) * exp(-d * 0.75) + vec3(0.0050, 0.0150, 0.0320) * exp(-d * 0.13)' : 'vec3(0.0045, 0.0150, 0.0320) * exp(-d * 0.16)'};
       gl_FragColor = vec4(haze(col, vD), 1.0);
       #include <colorspace_fragment>
     }`,
@@ -166,7 +224,7 @@ const skyMaterial = () => new ShaderMaterial({
   side: BackSide, depthWrite: false,
   vertexShader: 'varying vec3 vP; void main() { vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
   fragmentShader: `varying vec3 vP; ${HAZE}
-    void main() { gl_FragColor = vec4(mix(HORIZON, vec3(0.0022, 0.0026, 0.0034), smoothstep(0.0, 0.20, normalize(vP).y)), 1.0);
+    void main() { gl_FragColor = vec4(mix(HORIZON, vec3(0.0013, 0.0030, 0.0065), smoothstep(0.0, 0.20, normalize(vP).y)), 1.0);
       #include <colorspace_fragment>
     }`,
 });
@@ -203,7 +261,7 @@ const earthMaterial = (context = false) => new ShaderMaterial({
       col *= abs(vN.x) > 0.5 ? 0.72 : 1.0;
       col *= 1.0 - 0.45 * smoothstep(27.0, 32.0, depth);   // the corner where wall meets floor
       ${context ? `float away = length(max(vec2(${BLOCK.x0.toFixed(2)} - vW.x, vW.z - ${BLOCK.z1.toFixed(2)}), 0.0));
-      col = mix(vec3(0.0036, 0.0042, 0.0052), col * 0.42, exp(-away * 0.13));` : ''}
+      col = mix(vec3(0.0040, 0.0105, 0.0210), col * 0.42, exp(-away * 0.13));` : ''}
       gl_FragColor = vec4(col, uAlpha);
       #include <colorspace_fragment>
     }`,
@@ -224,11 +282,11 @@ const plateMaterial = () => new ShaderMaterial({
     float pool(float d, float h) { return h * h / (d * d + h * h); }
     void main() {
       vec2 p = vP;
-      vec3 col = vec3(0.026, 0.028, 0.032) * (0.75 + 0.35 * noise(p * vec2(0.9, 2.6)) + 0.2 * noise(p * 9.0));
+      vec3 col = vec3(0.018, 0.025, 0.036) * (0.75 + 0.35 * noise(p * vec2(0.9, 2.6)) + 0.2 * noise(p * 9.0));
       float light = 0.0;
       ${ARTERY_Z.map((z) => `light += pool(seg(p, vec2(${BLOCK.x0.toFixed(2)}, ${z.toFixed(2)}), vec2(${(z === 0 ? ARTERY_X1 : BLOCK.x1).toFixed(2)}, ${z.toFixed(2)})), ${(rowY(z) - FLOOR_Y).toFixed(3)});`).join(' ')}
       ${CROSS_X.map((x) => `light += 0.8 * pool(seg(p, vec2(${x.toFixed(2)}, ${ARTERY_Z[0].toFixed(2)}), vec2(${x.toFixed(2)}, ${ARTERY_Z[2].toFixed(2)})), 0.6);`).join(' ')}
-      col += vec3(0.034, 0.046, 0.066) * light * uPool;
+      col += vec3(0.018, 0.050, 0.095) * light * uPool;
       gl_FragColor = vec4(col, uAlpha);
       #include <colorspace_fragment>
     }`,
@@ -269,11 +327,11 @@ function useRulerTexture() {
 
 const EDGE = '#A9BACB';
 /** Thin frame round a plate. */
-function Rim({ y, color = EDGE }: { y: number; color?: string }) {
+function Rim({ y, color = EDGE, sides = [0, 1, 2, 3] }: { y: number; color?: string; sides?: number[] }) {
   const t = 0.02;
   return (
     <>
-      {([[CX, BLOCK.z0, W, t], [CX, BLOCK.z1, W, t], [BLOCK.x0, CZ, t, D], [BLOCK.x1, CZ, t, D]] as const).map(([x, z, w, d], i) => (
+      {([[CX, BLOCK.z0, W, t], [CX, BLOCK.z1, W, t], [BLOCK.x0, CZ, t, D], [BLOCK.x1, CZ, t, D]] as const).map(([x, z, w, d], i) => sides.includes(i) && (
         <mesh key={i} position={[x, y, z]} raycast={noRaycast}><boxGeometry args={[w + t, t, d + t]} /><meshBasicMaterial color={color} transparent /></mesh>
       ))}
     </>
@@ -285,9 +343,10 @@ const STRETCH = 1.6;
 const POSTS = [BLOCK.x0, BLOCK.x1].flatMap((x) => [BLOCK.z0, BLOCK.z1].map((z) => [x, z] as const));
 
 function Block() {
-  const m = useMemo(() => ({ wall: earthMaterial(), slab: earthMaterial(), floor: plateMaterial(), deck: plateMaterial() }), []);
+  const m = useMemo(() => ({ wall: earthMaterial(), slab: earthMaterial(), floor: plateMaterial(), deck: plateMaterial(), top: groundMaterial('block'), road: roadMaterial('block') }), []);
+  const { roads } = useCity();
   const ruler = useRulerTexture();
-  const walls = useRef<Group>(null), deck = useRef<Group>(null), print = useRef<MeshBasicMaterial>(null), posts = useRef<Group>(null);
+  const joined = useRef<Group>(null), walls = useRef<Group>(null), deck = useRef<Group>(null), print = useRef<MeshBasicMaterial>(null), posts = useRef<Group>(null);
 
   // Opening: the strata between the layers fade, the middle plate appears, and
   // the corner posts stay as faint guides, as in any exploded drawing.
@@ -297,6 +356,7 @@ function Block() {
     m.slab.uniforms.uLift.value = lift('surface');
     m.floor.uniforms.uPool.value = 1 - 0.75 * t;
     m.deck.uniforms.uAlpha.value = t;
+    joined.current?.children.forEach((o) => { ((o as Mesh).material as MeshBasicMaterial).opacity = Math.min(1, t * 3); });
     if (print.current) print.current.opacity = closed;
     if (walls.current) walls.current.visible = closed > 0;
     if (deck.current) {
@@ -312,10 +372,11 @@ function Block() {
       <Layer name="surface">
         {/* street slab: paving on top, made ground on its cut sides */}
         <mesh position={[CX, STREET_Y - SLAB / 2, CZ]} material={m.slab} userData={NO_GLOW} raycast={noRaycast}><boxGeometry args={[W, SLAB, D]} /></mesh>
-        <mesh position={[CX, STREET_Y + 0.004, CZ]} rotation={[-Math.PI / 2, 0, 0]} userData={NO_GLOW} raycast={noRaycast}>
-          <planeGeometry args={[W, D]} /><meshStandardMaterial color="#30353C" roughness={0.95} />
-        </mesh>
-        <Rim y={STREET_Y} />
+        <mesh position={[CX, STREET_Y + 0.004, CZ]} rotation={[-Math.PI / 2, 0, 0]} material={m.top} userData={NO_GLOW} raycast={noRaycast}><planeGeometry args={[W, D]} /></mesh>
+        <mesh geometry={roads} material={m.road} userData={NO_GLOW} raycast={noRaycast} frustumCulled={false} />
+        {/* Only the two cut edges are drawn while the street is still part of the city. */}
+        <Rim y={STREET_Y} sides={[1, 2]} />
+        <group ref={joined}><Rim y={STREET_Y} sides={[0, 3]} /></group>
         <Rim y={STREET_Y - SLAB} color="#59646F" />
       </Layer>
 
@@ -337,46 +398,53 @@ function Block() {
       <Layer name="tunnels">
         <group ref={deck}>
           <mesh position={[CX, FLOOR_Y + 0.05, CZ]} rotation={[-Math.PI / 2, 0, 0]} material={m.deck} userData={NO_GLOW} raycast={noRaycast}><planeGeometry args={[W, D]} /></mesh>
-          <mesh position={[CX, FLOOR_Y + 0.045 - PLATE / 2, CZ]} userData={NO_GLOW} raycast={noRaycast}><boxGeometry args={[W, PLATE, D]} /><meshStandardMaterial color="#3A3F46" roughness={1} transparent /></mesh>
+          <mesh position={[CX, FLOOR_Y + 0.045 - PLATE / 2, CZ]} userData={NO_GLOW} raycast={noRaycast}><boxGeometry args={[W, PLATE, D]} /><meshStandardMaterial color="#2E3F52" roughness={1} transparent /></mesh>
           <Rim y={FLOOR_Y + 0.05} />
         </group>
       </Layer>
 
       <Layer name="store">
         <mesh position={[CX, FLOOR_Y, CZ]} rotation={[-Math.PI / 2, 0, 0]} material={m.floor} userData={NO_GLOW} raycast={noRaycast}><planeGeometry args={[W, D]} /></mesh>
-        <mesh position={[CX, FLOOR_Y - 0.004 - PLATE / 2, CZ]} userData={NO_GLOW} raycast={noRaycast}><boxGeometry args={[W, PLATE, D]} /><meshStandardMaterial color="#3A3F46" roughness={1} /></mesh>
+        <mesh position={[CX, FLOOR_Y - 0.004 - PLATE / 2, CZ]} userData={NO_GLOW} raycast={noRaycast}><boxGeometry args={[W, PLATE, D]} /><meshStandardMaterial color="#2E3F52" roughness={1} /></mesh>
         <Rim y={FLOOR_Y} />
       </Layer>
     </>
   );
 }
 
-function City() {
+let decoded: { raw: ArrayBuffer; city: ReturnType<typeof decode> } | undefined;
+/** The city file, decoded once and shared by the city and the block. */
+function useCity() {
   const raw = useLoader(FileLoader, CITY_URL, (l) => l.setResponseType('arraybuffer')) as unknown as ArrayBuffer;
-  const { buildings, roads } = useMemo(() => decode(raw), [raw]);
-  const m = useMemo(() => ({ building: buildingMaterial(), road: roadMaterial(), ground: groundMaterial(), sky: skyMaterial() }), []);
+  if (decoded?.raw !== raw) decoded = { raw, city: decode(raw) };
+  return decoded.city;
+}
+
+function City() {
+  const { buildings, roads, trees } = useCity();
+  const m = useMemo(() => ({ building: buildingMaterial(), road: roadMaterial('city'), ground: groundMaterial('city'), tree: new MeshStandardMaterial({ vertexColors: true, roughness: 0.95 }), sky: skyMaterial() }), []);
+  // Open, the plates stand in front of the city, so it steps back a little.
+  useFrame(() => { m.building.uniforms.uDim.value = 1 - 0.35 * layers.open; });
   return (
     <group>
       <mesh material={m.sky} userData={NO_GLOW} raycast={noRaycast} renderOrder={4}><sphereGeometry args={[620, 32, 24]} /></mesh>
         <mesh geometry={buildings} material={m.building} userData={NO_GLOW} raycast={noRaycast} frustumCulled={false} />
         <mesh geometry={roads} material={m.road} userData={NO_GLOW} raycast={noRaycast} frustumCulled={false} />
+        <mesh geometry={trees} position={[0, STREET_Y, 0]} material={m.tree} userData={NO_GLOW} raycast={noRaycast} />
         <mesh position={[0, STREET_Y, 0]} rotation={[-Math.PI / 2, 0, 0]} material={m.ground} userData={NO_GLOW} raycast={noRaycast}><planeGeometry args={[1160, 1160]} /></mesh>
     </group>
   );
 }
 
-/** The hole the block is seen from: two walls of dark earth and a floor. The
- *  walls run deeper than the floor, which goes down with the heat store. */
-const REACH = 90, DEEP = 14;
+/** The hole the block is seen from: two walls of dark earth and a floor. */
+const REACH = 90, DEEP = STREET_Y - BASE_Y;
 function Excavation() {
-  const m = useMemo(() => ({ wall: earthMaterial(true), floor: groundMaterial(true) }), []);
+  const m = useMemo(() => ({ wall: earthMaterial(true), floor: groundMaterial('floor') }), []);
   return (
     <>
       <mesh position={[BLOCK.x1 + 0.01 - REACH / 2, STREET_Y - DEEP / 2, BLOCK.z0 - 0.02]} material={m.wall} userData={NO_GLOW} raycast={noRaycast}><planeGeometry args={[REACH, DEEP]} /></mesh>
       <mesh position={[BLOCK.x1 + 0.02, STREET_Y - DEEP / 2, BLOCK.z0 + REACH / 2]} rotation={[0, -Math.PI / 2, 0]} material={m.wall} userData={NO_GLOW} raycast={noRaycast}><planeGeometry args={[REACH, DEEP]} /></mesh>
-      <Layer name="store">
-        <mesh position={[BLOCK.x1 - REACH / 2, BASE_Y, BLOCK.z0 + REACH / 2]} rotation={[-Math.PI / 2, 0, 0]} material={m.floor} userData={NO_GLOW} raycast={noRaycast}><planeGeometry args={[REACH, REACH]} /></mesh>
-      </Layer>
+      <mesh position={[BLOCK.x1 - REACH / 2, BASE_Y, BLOCK.z0 + REACH / 2]} rotation={[-Math.PI / 2, 0, 0]} material={m.floor} userData={NO_GLOW} raycast={noRaycast}><planeGeometry args={[REACH, REACH]} /></mesh>
     </>
   );
 }

@@ -25,8 +25,8 @@ const NO_INSETS: Insets = { x: 0, top: 0, bottom: 0 };
 /** What must stay in frame, for a given opening of the block. */
 function boundsAt(open: number) {
   return new Box3(
-    new Vector3(BLOCK.x0, FLOOR_Y + lift('store', open), BLOCK.z0),
-    new Vector3(BLOCK.x1, STREET_Y + 2.3, BLOCK.z1),
+    new Vector3(BLOCK.x0, FLOOR_Y, BLOCK.z0),
+    new Vector3(BLOCK.x1, STREET_Y + 2.3 + lift('surface', open), BLOCK.z1),
   );
 }
 /** The eight corners round the centre, used for a TIGHT fit. A bounding-sphere

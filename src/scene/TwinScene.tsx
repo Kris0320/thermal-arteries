@@ -53,6 +53,7 @@ import {
 import { segmentTempC, thermalColor } from './thermal';
 import { LabelLayer, type LabelEntry } from './LabelLayer';
 import { Ground } from './Ground';
+import { Street } from './Street';
 import { Layer, Stretch } from './Layer';
 import { layers, lift, stepLayers, type LayerName } from './layers';
 
@@ -665,6 +666,7 @@ export function TwinScene({
       ))}
 
       <Layer name="surface">
+        <Street />
         {FARM_ANCHORS.map((a, i) => (
           <FarmTower key={a.id} anchor={a.base} supplyPct={farms[i]?.heatSupplyPct ?? 0} {...nodeProps(a.id)} />
         ))}

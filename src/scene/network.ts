@@ -129,12 +129,13 @@ export interface FarmAnchor {
   riserTop: number;
 }
 
-/** Farms stand at street level, each on a shaft up from the network: two from
- *  cross-run junctions, one mid-span. */
+/** Farms stand at street level, in a row along the lane. All three shafts rise from
+ *  the centre artery, which is the heat pipe; the outer two carry trains. */
+const FARM_X = [-1.9, 0, 1.9] as const;
 export const FARM_ANCHORS: FarmAnchor[] = [
-  { id: 'farm-1', base: [CROSS_X[0], rowY(ARTERY_Z[0]), ARTERY_Z[0]], riserTop: STREET_Y },
-  { id: 'farm-2', base: [0, rowY(ARTERY_Z[1]), ARTERY_Z[1]], riserTop: STREET_Y },
-  { id: 'farm-3', base: [CROSS_X[1], rowY(ARTERY_Z[2]), ARTERY_Z[2]], riserTop: STREET_Y },
+  { id: 'farm-1', base: [FARM_X[0], PIPE_Y, 0], riserTop: STREET_Y },
+  { id: 'farm-2', base: [FARM_X[1], PIPE_Y, 0], riserTop: STREET_Y },
+  { id: 'farm-3', base: [FARM_X[2], PIPE_Y, 0], riserTop: STREET_Y },
 ];
 
 export const BATTERY_ANCHOR: [number, number, number] = [BATTERY_X, PIPE_Y + 0.06, 0];
