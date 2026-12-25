@@ -9,8 +9,9 @@
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { OrbitControls } from '@react-three/drei';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { Box3, Fog, MathUtils, Vector3, type PerspectiveCamera } from 'three';
+import { Box3, MathUtils, Vector3, type PerspectiveCamera } from 'three';
 import { SCENE_TOKENS } from '../ui/tokens';
+import { Bloom } from './Bloom';
 import { TwinScene } from './TwinScene';
 import { ARTERY_Z, BATTERY_X, ESTATE_X } from './network';
 
@@ -38,10 +39,9 @@ const CORNERS: Vector3[] = (() => {
   return pts;
 })();
 
-/** Seen from the south-west: both cut faces of the ground are then behind the
- *  network, and the spur visibly runs into the street the estate stands on. */
+/** Seen from the south-west and steep enough to look down into the pit. */
 function orientationFor(_aspect: number) {
-  return { azimuth: -33, elevation: 29 };
+  return { azimuth: -33, elevation: 37 };
 }
 
 const _right = new Vector3();
@@ -102,7 +102,6 @@ function CameraRig({
 }) {
   const camera = useThree((s) => s.camera) as PerspectiveCamera;
   const { width, height } = useThree((s) => s.size);
-  const scene = useThree((s) => s.scene);
   const framed = useRef(false);
 
   useLayoutEffect(() => {
@@ -124,12 +123,6 @@ function CameraRig({
     const dist = fitDistance(aspect, dir) * (height / freeH) * 0.86;
     camera.position.copy(CENTER).addScaledVector(dir, dist);
     framed.current = true;
-    // Haze scales with the framing, so small windows are not washed out.
-    if (scene.fog instanceof Fog) {
-      scene.fog.near = dist * 1.05;
-      scene.fog.far = dist * 2.3;
-    }
-
     camera.fov = FOV;
     camera.near = 0.1;
     camera.far = dist * 6;
@@ -144,7 +137,7 @@ function CameraRig({
     }
     // `interactive` remounts the controls, so they need their target and limits
     // again; it also returns an inert plate to a full, unzoomed framing.
-  }, [camera, width, height, controls, interactive, insets, scene]);
+  }, [camera, width, height, controls, interactive, insets]);
 
   return null;
 }
@@ -175,14 +168,12 @@ function usePrefersReducedMotion() {
   return reduced;
 }
 
-/** Reports the first drawn frame, and freezes the shadow map after a few. */
+/** Reports the first drawn frame. */
 function FirstFrame({ onReady }: { onReady?: () => void }) {
-  const gl = useThree((s) => s.gl);
   const n = useRef(0);
   useFrame(() => {
     n.current += 1;
     if (n.current === 2) onReady?.();
-    if (n.current === 10) gl.shadowMap.autoUpdate = false;
   });
   return null;
 }
@@ -217,6 +208,7 @@ export function TwinCanvas({
 
   // Integrated GPUs are the realistic target and cost scales with pixels drawn.
   // On desktop the canvas is the whole window, so cap the buffer itself.
+  const [bloom] = useState(() => window.innerWidth >= 1024);
   const [dprCap, setDprCap] = useState(dprForWindow);
   useEffect(() => {
     const on = () => setDprCap(dprForWindow());
@@ -228,7 +220,6 @@ export function TwinCanvas({
 
   return (
     <Canvas
-      shadows="percentage"
       flat
       camera={{ fov: FOV, position: [-8, 8, 12] }}
       dpr={interactive ? [1, dprCap] : 1}
@@ -241,26 +232,9 @@ export function TwinCanvas({
       {/* Must equal tokens.plate, or a seam appears against the header/legend rows. */}
       <color attach="background" args={[SCENE_TOKENS.plate]} />
 
-      <fog attach="fog" args={[SCENE_TOKENS.plate, 24, 50]} />
-
-      {/* Daylight: soft sky plus one sun. The sun's shadow is rendered once and
-          kept, because nothing that casts one ever moves. */}
-      <hemisphereLight args={['#FFFFFF', '#CFC8BC', 2.0]} />
-      <directionalLight
-        position={[-7, 12, 6]}
-        intensity={1.9}
-        color="#FFF6E8"
-        castShadow
-        shadow-mapSize={[2048, 2048]}
-        shadow-camera-left={-13}
-        shadow-camera-right={13}
-        shadow-camera-top={11}
-        shadow-camera-bottom={-9}
-        shadow-camera-far={40}
-        shadow-bias={-0.0004}
-        shadow-normalBias={0.02}
-        shadow-radius={5}
-      />
+      {/* Only the node models take light; city, pit and pipes are self-lit. */}
+      <hemisphereLight args={['#BFD9F2', '#0A1420', 1.1]} />
+      <directionalLight position={[-6, 9, 7]} intensity={1.5} color="#DCEBFA" />
 
       <TwinScene reducedMotion={reducedMotion} interactive={interactive} insetX={insets.x} />
 
@@ -273,8 +247,8 @@ export function TwinCanvas({
             enableDamping
             dampingFactor={0.08}
             autoRotate={false}
-            minPolarAngle={MathUtils.degToRad(30)}
-            maxPolarAngle={MathUtils.degToRad(72)}
+            minPolarAngle={MathUtils.degToRad(28)}
+            maxPolarAngle={MathUtils.degToRad(62)}
             minAzimuthAngle={defaultAzimuth - MathUtils.degToRad(42)}
             maxAzimuthAngle={defaultAzimuth + MathUtils.degToRad(42)}
           />
@@ -282,6 +256,7 @@ export function TwinCanvas({
         </>
       )}
       <CameraRig controls={controls} interactive={interactive} insets={insets} />
+      {bloom && <Bloom />}
       <FirstFrame onReady={onReady} />
     </Canvas>
   );

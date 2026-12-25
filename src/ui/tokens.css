@@ -1,37 +1,37 @@
-/* ── Daylight section — design tokens ──────────────────────────────────────
+/* ── Night city — design tokens ──────────────────────────────────────
    Scene-shared values mirror ui/tokens.ts by hand: change both. */
 :root {
-  color-scheme: light;
+  color-scheme: dark;
 
-  --field: #dde3e5;
-  --panel: rgba(255, 255, 255, 0.94);
-  --panel-solid: #ffffff;
-  --well: #eef1f3;
-  --well-hover: #e4e9ec;
+  --field: #04080e;
+  --panel: rgba(5, 12, 21, 0.9);
+  --panel-solid: #08121e;
+  --well: rgba(110, 165, 215, 0.12);
+  --well-hover: rgba(110, 165, 215, 0.22);
 
-  --ink: #12202b;
-  --ink-2: #3d4c58;
-  --ink-3: #5a6975;
-  --rule: rgba(18, 32, 43, 0.1);
-  --rule-strong: rgba(18, 32, 43, 0.2);
+  --ink: #f2f8fe;
+  --ink-2: #b9cbdc;
+  --ink-3: #8fa5ba;
+  --rule: rgba(120, 170, 215, 0.2);
+  --rule-strong: rgba(150, 195, 235, 0.5);
 
   /* Interface accent: selection, primary action, "heat is going here". */
-  --accent: #0b3b5c;
-  --accent-soft: #e3edf4;
+  --accent: #eaf5ff;
+  --accent-soft: rgba(130, 185, 235, 0.16);
 
-  /* Measures and warnings. Text-safe on white (≥ 4.5:1). */
-  --c-temp: #1f66c8;
-  --c-comfort: #0b7a52;
-  --c-warn: #a14f00;
-  --c-warn-soft: #fdf0df;
+  /* Measures and warnings. Text-safe on the panels (≥ 4.5:1). */
+  --c-temp: #5cb4ff;
+  --c-comfort: #4be09a;
+  --c-warn: #ffb14a;
+  --c-warn-soft: rgba(255, 177, 74, 0.12);
 
   /* Thermal key: exactly what the pipes render. */
-  --t-cool: #2f7de1;
-  --t-warm: #17a673;
+  --t-cool: #2e9bff;
+  --t-warm: #2be38b;
 
-  --r-panel: 14px;
-  --r-ctl: 9px;
-  --lift: 0 1px 2px rgba(18, 32, 43, 0.06), 0 10px 30px rgba(18, 32, 43, 0.1);
+  --r-panel: 3px;
+  --r-ctl: 3px;
+  --lift: 0 0 0 1px var(--rule), 0 12px 32px rgba(0, 0, 0, 0.45);
 
   --font-sans: "Hanken Grotesk Variable", "Helvetica Neue", Arial, sans-serif;
   --dur: 220ms;

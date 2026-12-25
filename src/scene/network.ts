@@ -15,9 +15,9 @@ export const PIPE_Y = 0.32;
 export const PIPE_R = 0.24;
 /** Street level. The estate stands on it; everything else is in the cutting. */
 export const STREET_Y = 1.25;
-/** The two cut faces of the ground: behind the network, and east of it. */
-export const CUT_Z = -2.75;
-export const CUT_X = 3.25;
+/** The pit cut into the street. Its west and south sides sit well clear of the
+ *  network, because the camera looks in over them. */
+export const PIT = { x0: -5.7, x1: 3.25, z0: -2.75, z1: 3.75 } as const;
 /** Slightly fatter so a junction reads as a fitting, not an overlap. */
 export const JUNCTION_R = 0.31;
 
@@ -93,7 +93,7 @@ function buildEdges(): PipeEdge[] {
     id: 'spur-estate',
     kind: 'spur',
     from: [ARTERY_X1, PIPE_Y, 0],
-    to: [CUT_X + 0.1, PIPE_Y, 0],
+    to: [PIT.x1 + 0.05, PIPE_Y, 0],
     radius: PIPE_R * 0.92,
     row: 6,
   });

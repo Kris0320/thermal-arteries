@@ -168,7 +168,7 @@ function writeContent(p: Parts, entry: LabelEntry, plan: LabelPlan) {
   el.style.padding = plan.strong ? '5px 10px' : '4px 8px';
   el.style.fontSize = plan.strong ? '13px' : '12px';
   el.style.color = plan.strong ? SCENE_TOKENS.labelInk : SCENE_TOKENS.labelInkMuted;
-  el.style.borderColor = plan.strong ? 'rgba(18,32,43,0.55)' : 'rgba(18,32,43,0.14)';
+  el.style.borderColor = plan.strong ? 'rgba(190,222,250,0.9)' : 'rgba(120,170,215,0.4)';
   p.w = el.offsetWidth;
   p.h = el.offsetHeight;
   p.signature = signature;
@@ -333,14 +333,14 @@ export function LabelLayer({
               visibility: 'hidden',
               width: 'max-content',
               boxSizing: 'border-box',
-              borderRadius: 8,
+              borderRadius: 3,
               borderWidth: 1,
               borderStyle: 'solid',
               whiteSpace: 'nowrap',
               fontFamily: 'var(--font-sans)',
               fontWeight: 600,
               fontVariantNumeric: 'tabular-nums',
-              boxShadow: '0 2px 8px rgba(18,32,43,0.10)',
+              boxShadow: '0 2px 10px rgba(0,0,0,0.5)',
               background: SCENE_TOKENS.labelSurface,
               transition: reducedMotion ? 'none' : 'opacity 140ms ease-out',
             }}

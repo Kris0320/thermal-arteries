@@ -1,15 +1,15 @@
-// ── Daylight section — canonical colour values ────────────────────────────
+// ── Night city — canonical colour values ────────────────────────────
 // Mirrored by hand in ui/tokens.css (CSS cannot import TS): change both.
 
 /** Values the 3D scene shares with the interface. */
 export const SCENE_TOKENS = {
   /** Sky, fog and page background are one value, so the model has no edge. */
-  plate: '#DDE3E5',
+  plate: '#04080E',
   /** THERMAL STATE per segment only — never the routing directive. */
-  thermalCool: '#2F7DE1',
-  thermalWarm: '#17A673',
-  accent: '#0B3B5C',
-  labelInk: '#12202B',
-  labelInkMuted: '#3D4C58',
-  labelSurface: '#FFFFFF',
+  thermalCool: '#2E9BFF',
+  thermalWarm: '#2BE38B',
+  accent: '#EAF5FF',
+  labelInk: '#F2F8FE',
+  labelInkMuted: '#C2D3E2',
+  labelSurface: 'rgba(6,14,24,0.88)',
 } as const;

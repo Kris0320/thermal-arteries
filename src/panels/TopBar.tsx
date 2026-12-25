@@ -80,7 +80,7 @@ function About({ onClose }: { onClose: () => void }) {
       </p>
       <ul>
         <li>All figures are simulated. Only one network temperature is modelled; the differences between pipes are illustrative.</li>
-        <li>The city and ground layers are generic, not a real location.</li>
+        <li>The city is generated, not a real map. The river is only a loose sketch of the Thames.</li>
         <li>In the original demo, the Revenue goal does not say where heat goes. Sending it to the farms is our reading.</li>
         <li>Turning autopilot off is an addition made for this prototype.</li>
       </ul>
