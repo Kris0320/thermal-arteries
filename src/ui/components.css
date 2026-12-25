@@ -527,6 +527,21 @@
   border-radius: var(--r-sm);
 }
 
+/* Thermal key swatches. Filled from the SAME tokens the scene reads as
+   SCENE_TOKENS.thermalCool / thermalWarm, so the key cannot drift from what
+   the pipes actually render. They are decorative: "cooler"/"warmer" carry the
+   meaning in text, so the key never depends on colour alone. */
+.legend__swatch {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin: 0 1px 0 4px;
+  border-radius: 1px;
+  vertical-align: middle;
+}
+.legend__swatch[data-tone="cool"] { background: var(--c-temp); }
+.legend__swatch[data-tone="warm"] { background: var(--c-comfort); }
+
 /* ── Scene fallback ───────────────────────────────────────────────────────── */
 .scene-fallback { color: var(--ink-3); }
 .scene-fallback__title {

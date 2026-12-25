@@ -161,6 +161,9 @@ body {
 }
 .plate__title,
 .legend__geometry { flex: 0 1 auto; }
+/* The thermal key carries the provenance marker, so it must not be the
+   item that truncates — geometry absorbs the shortfall instead. */
+.legend__thermal { flex: 0 0 auto; }
 .plate__selected,
 .plate__hold,
 .plate__hint,
