@@ -59,6 +59,10 @@ export function Hits({ place, selected, pipes, shafts, onMiss }: {
   const raycaster = useThree((s) => s.raycaster), events = useThree((s) => s.events);
   useEffect(() => { raycaster.layers.enable(HIT_LAYER); }, [raycaster]);
 
+  // Counts the tips a finger has closed. On a slow frame React may see the closing and the
+  // next tap as one change; on a thing of the same kind that is no change at all.
+  const [closed, setClosed] = useState(0);
+
   const part = place ? null : found;
   const id = part?.id, depthM = part?.depthM;
   useEffect(() => {
@@ -67,11 +71,12 @@ export function Hits({ place, selected, pipes, shafts, onMiss }: {
     else if (id) showTip({ id, depthM }, pointer.touch);
     else if (selected && narrow) showTip({ id: selected, by: boxOf(selected) }, true);
     else hideModelTip();
-  }, [place, selected, id, depthM, narrow]);
+  }, [place, selected, id, depthM, narrow, closed]);
   useEffect(() => hideTip, []);
   // With no hover to end, closing the tip is what lets go of the thing it was about.
   useEffect(() => useTip.subscribe((s) => {
     if (s.tip || !pointer.touch) return;
+    setClosed((n) => n + 1);
     setFound(null);
     if (narrow) onMiss();
   }), [narrow, onMiss]);
