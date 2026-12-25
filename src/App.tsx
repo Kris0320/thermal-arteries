@@ -2,7 +2,8 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react
 import { useCopy, useLang } from './i18n';
 import { HoverTip } from './scene/HoverTip';
 import { SceneBoundary } from './ui/SceneBoundary';
-import { AssetDock, Directives, EstateFeed, Metrics, MobileSheet, MobileTop, OperationalHistory, Timeline, TopBar, ViewControls } from './panels';
+import { AssetDock, Directives, EstateFeed, Metrics, MobileSheet, MobileTop, OperationalHistory, Side, Timeline, TopBar, ViewControls } from './panels';
+import type { SideName } from './panels/Side';
 import type { Insets } from './scene/TwinCanvas';
 import { useNarrow } from './ui/useSheet';
 
@@ -12,7 +13,7 @@ const TwinCanvas = lazy(() => import('./scene/TwinCanvas').then((m) => ({ defaul
 /** How much of the full-bleed canvas the floating panels cover, per tier.
  *  Keep in step with the widths in index.css. */
 const PHONE_TOP = 60, PHONE_TOOLS = 40;
-function useInsets(narrow: boolean, sheet: number): Insets {
+function useInsets(narrow: boolean, sheet: number, open: Record<SideName, boolean>): Insets {
   const [wide, setWide] = useState(() => window.innerWidth >= 1280);
   useEffect(() => {
     const on = () => setWide(window.innerWidth >= 1280);
@@ -20,8 +21,13 @@ function useInsets(narrow: boolean, sheet: number): Insets {
     return () => window.removeEventListener('resize', on);
   }, []);
   return useMemo(
-    () => (narrow ? { x: 0, top: PHONE_TOP, bottom: sheet + PHONE_TOOLS } : { x: wide ? 322 : 262, top: 60, bottom: 110 }),
-    [narrow, wide, sheet],
+    () => {
+      if (narrow) return { x: 0, top: PHONE_TOP, bottom: sheet + PHONE_TOOLS };
+      const x = wide ? 322 : 262;
+      // The framing stays when a side is put away, so the view does not jump; only the labels get the room.
+      return { x, top: 60, bottom: 110, sides: { left: open.left ? x : 0, right: open.right ? x : 0 } };
+    },
+    [narrow, wide, sheet, open],
   );
 }
 
@@ -29,7 +35,8 @@ function useInsets(narrow: boolean, sheet: number): Insets {
 export default function App() {
   const narrow = useNarrow();
   const [sheet, setSheet] = useState(() => Math.round(window.innerHeight * 0.52));
-  const insets = useInsets(narrow, sheet);
+  const [open, setOpen] = useState({ left: true, right: true });
+  const insets = useInsets(narrow, sheet, open);
   const t = useCopy();
   const lang = useLang((s) => s.lang);
   useEffect(() => {
@@ -44,10 +51,10 @@ export default function App() {
     <div className="app">
       {narrow ? <MobileTop /> : <TopBar />}
       {!narrow && (
-        <div className="side side--left">
+        <Side side="left" open={open.left} onOpen={(left) => setOpen((o) => ({ ...o, left }))}>
           <Metrics />
           <OperationalHistory />
-        </div>
+        </Side>
       )}
       <main className="scene" aria-label={t.scene.label} data-ready={ready || undefined}>
         <SceneBoundary>
@@ -59,10 +66,10 @@ export default function App() {
       </main>
       {narrow ? <MobileSheet expanded={expanded} onExpand={onExpand} onCover={setSheet} /> : (
         <>
-          <div className="side side--right">
+          <Side side="right" open={open.right} onOpen={(right) => setOpen((o) => ({ ...o, right }))}>
             <Directives />
             <EstateFeed />
-          </div>
+          </Side>
           <AssetDock expanded={expanded} onExpand={onExpand} />
           <Timeline />
           <ViewControls />

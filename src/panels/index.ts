@@ -7,3 +7,4 @@ export { OperationalHistory } from './OperationalHistory';
 export { AssetDock } from './AssetDock';
 export { MobileSheet, MobileTop } from './MobileShell';
 export { ViewControls } from './ViewControls';
+export { Side } from './Side';

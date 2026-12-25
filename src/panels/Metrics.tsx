@@ -4,6 +4,7 @@ import { useTwin } from '../state/twinStore';
 import { RANGES } from '../sim/model';
 import { thermalCss } from '../ui/heat';
 import { Meter, Panel } from '../ui/primitives';
+import { FoldButton } from './Side';
 import { hideTip, showTip, useTip, type ReadingId } from '../scene/tips';
 
 /** A question mark that says in one line what the reading beside it means. */
@@ -35,7 +36,7 @@ export function Metrics() {
   const shedding = useTwin((s) => s.gridStatus) === 'load_shedding';
 
   return (
-    <Panel title={t.metrics.title} className="metrics">
+    <Panel title={t.metrics.title} className="metrics" aside={<FoldButton />}>
       <div className="metric metric--hero">
         <span className="metric__label">{t.metrics.revenue} <Explain id="revenue" /></span>
         <span className="metric__value">£{revenue.toLocaleString('en-GB')}</span>

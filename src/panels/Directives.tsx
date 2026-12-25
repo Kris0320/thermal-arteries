@@ -4,6 +4,7 @@ import { useCopy } from '../i18n';
 import { useTwin, type OperatingDirective } from '../state/twinStore';
 import { destinationForDirective, selectDirectiveActive, selectHeatDestination } from '../state/selectors';
 import { Panel } from '../ui/primitives';
+import { FoldButton } from './Side';
 
 const OPTIONS: { value: OperatingDirective; icon: typeof Users }[] = [
   { value: 'passenger_priority', icon: Users },
@@ -34,7 +35,7 @@ export function Directives() {
   };
 
   return (
-    <Panel title={t.goals.title}>
+    <Panel title={t.goals.title} aside={<FoldButton />}>
       <div className="goals" role="radiogroup" aria-label={t.goals.label} data-held={!active || undefined}>
         {OPTIONS.map((o, i) => {
           const on = o.value === directive;

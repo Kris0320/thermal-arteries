@@ -12,6 +12,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Box3, MathUtils, Spherical, Vector3, type PerspectiveCamera } from 'three';
 import { SCENE_TOKENS } from '../ui/tokens';
 import { Bloom } from './Bloom';
+import type { Sides } from './labelLayout';
 import { TwinScene } from './TwinScene';
 import { BLOCK, FLOOR_Y, STREET_Y } from './network';
 import { layers, lift } from './layers';
@@ -20,7 +21,8 @@ import { view } from './view';
 const FOV = 36;
 
 /** Pixels of the canvas covered by floating panels, per side. */
-export interface Insets { x: number; top: number; bottom: number }
+/** `x` frames the model; `sides` is what the panels cover now, if one of them is put away. */
+export interface Insets { x: number; top: number; bottom: number; sides?: Sides }
 const NO_INSETS: Insets = { x: 0, top: 0, bottom: 0 };
 
 /** What must stay in frame, for a given opening of the block. */
@@ -300,6 +302,7 @@ export function TwinCanvas({
     return () => clearTimeout(t);
   }, []);
 
+  const { x, sides = { left: x, right: x } } = insets;
   const defaultAzimuth = MathUtils.degToRad(AZIMUTH);
 
   return (
@@ -321,7 +324,7 @@ export function TwinCanvas({
       <hemisphereLight args={['#BFD9F2', '#0A1420', 1.1]} />
       <directionalLight position={[-6, 9, 7]} intensity={1.5} color="#DCEBFA" />
 
-      <TwinScene reducedMotion={reducedMotion} interactive={interactive} insetX={insets.x} expanded={expanded} />
+      <TwinScene reducedMotion={reducedMotion} interactive={interactive} sides={sides} expanded={expanded} />
 
       {interactive && (
         <>

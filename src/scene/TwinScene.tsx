@@ -49,6 +49,7 @@ import {
   type PipeEdge,
 } from './network';
 import { segmentTempC, thermalColor } from './thermal';
+import type { Sides } from './labelLayout';
 import { LabelLayer, type LabelEntry } from './LabelLayer';
 import { Ground } from './Ground';
 import { Street } from './Street';
@@ -284,11 +285,11 @@ function RouteMarker({ edge }: { edge: PipeEdge }) {
 export function TwinScene({
   reducedMotion,
   interactive,
-  insetX,
+  sides,
   expanded,
 }: {
   expanded: boolean;
-  insetX: number;
+  sides: Sides;
   reducedMotion: boolean;
   interactive: boolean;
 }) {
@@ -465,7 +466,7 @@ export function TwinScene({
         selectedId={selectedAssetId}
         hoveredId={hovered}
         reducedMotion={reducedMotion}
-        insetX={insetX}
+        sides={sides}
         onSelect={interactive ? (id) => toggle(id)() : undefined}
         onHover={(id, v) => hoverHandler(id)(v)}
       />

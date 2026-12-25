@@ -11,6 +11,9 @@ export interface Rect {
   y1: number;
 }
 
+/** Width on each side hidden under floating panels. */
+export interface Sides { left: number; right: number }
+
 export interface LabelInput {
   id: string;
   /** Projected label anchor, the centre of its home position (px). */
@@ -93,7 +96,7 @@ const overlap = (a: Rect, b: Rect) =>
   Math.max(0, Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0)) * Math.max(0, Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0));
 
 /** The side of the node where a card hides least of it and of the others. */
-function besideNode(l: LabelInput, bodies: readonly Rect[], width: number, height: number, insetX: number, previous?: number) {
+function besideNode(l: LabelInput, bodies: readonly Rect[], width: number, height: number, sides: Sides, previous?: number) {
   const b = l.body, cx = (b.x0 + b.x1) / 2, cy = (b.y0 + b.y1) / 2;
   const spots = [
     [b.x0 - CARD_GAP - l.w / 2, cy], [b.x1 + CARD_GAP + l.w / 2, cy],
@@ -101,7 +104,7 @@ function besideNode(l: LabelInput, bodies: readonly Rect[], width: number, heigh
   ];
   let best = { x: 0, y: 0, slot: 0 }, least = Infinity;
   spots.forEach(([sx, sy], i) => {
-    const x = clamp(sx, insetX + EDGE_PAD + l.w / 2, width - insetX - EDGE_PAD - l.w / 2);
+    const x = clamp(sx, sides.left + EDGE_PAD + l.w / 2, width - sides.right - EDGE_PAD - l.w / 2);
     const y = clamp(sy, EDGE_PAD + l.h / 2, height - EDGE_PAD - l.h / 2);
     const r = around(x, y, l.w, l.h);
     // its own node counts most; the side in use has to be clearly beaten
@@ -118,8 +121,7 @@ export function layoutLabels(
   width: number,
   height: number,
   previous?: ReadonlyMap<string, LabelPlacement>,
-  /** Width on each side hidden under floating panels. */
-  insetX = 0,
+  sides: Sides = { left: 0, right: 0 },
   /** What an opened card should keep clear of besides the nodes. */
   avoid: readonly Rect[] = [],
   /** Height at the top that belongs to the title. */
@@ -132,7 +134,7 @@ export function layoutLabels(
   const order = [...inputs].sort((a, b) => a.priority - b.priority);
 
   for (const l of order) {
-    const nodeOnCanvas = l.fx >= insetX && l.fx <= width - insetX && l.fy >= 0 && l.fy <= height;
+    const nodeOnCanvas = l.fx >= sides.left && l.fx <= width - sides.right && l.fy >= 0 && l.fy <= height;
     // A label clamped to the edge for a node that is off-canvas would point at
     // nothing, so it goes entirely.
     if (l.hidden || !nodeOnCanvas) {
@@ -142,7 +144,7 @@ export function layoutLabels(
 
     const at = (slot: number) => {
       const [kx, ky] = SLOTS[slot];
-      const x = clamp(l.ax + kx * (l.w / 2 + 10), insetX + EDGE_PAD + l.w / 2, width - insetX - EDGE_PAD - l.w / 2);
+      const x = clamp(l.ax + kx * (l.w / 2 + 10), sides.left + EDGE_PAD + l.w / 2, width - sides.right - EDGE_PAD - l.w / 2);
       const y = clamp(l.ay + ky * (l.h + LABEL_GAP + 1), insetTop + EDGE_PAD + l.h / 2, height - EDGE_PAD - l.h / 2);
       return { x, y, rect: around(x, y, l.w, l.h) };
     };
@@ -152,7 +154,7 @@ export function layoutLabels(
     const prevSlot = prev?.mode === 'label' && prev.slot < SLOTS.length ? prev.slot : 0;
 
     if (l.card) {
-      const { x, y, slot: side } = besideNode(l, [...bodies, ...avoid], width, height, insetX, prev?.slot);
+      const { x, y, slot: side } = besideNode(l, [...bodies, ...avoid], width, height, sides, prev?.slot);
       placed.push(around(x, y, l.w, l.h));
       out.set(l.id, { mode: 'label', x, y, slot: side });
       continue;

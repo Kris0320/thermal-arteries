@@ -16,7 +16,7 @@ import { hideTip, showTip } from './tips';
 import type { AssetId } from '../state/twinStore';
 import { BLOCK, PIPE_Y, TANKS, FLOOR_Y, ESTATE_ANCHOR, FARM_ANCHORS } from './network';
 import { layers, lift } from './layers';
-import { DOT_SIZE, layoutLabels, type LabelInput, type LabelPlacement, type Rect } from './labelLayout';
+import { DOT_SIZE, layoutLabels, type LabelInput, type LabelPlacement, type Rect, type Sides } from './labelLayout';
 
 export interface LabelEntry {
   id: AssetId;
@@ -265,13 +265,13 @@ export function LabelLayer({
   selectedId,
   hoveredId,
   reducedMotion,
-  insetX,
+  sides,
   onSelect,
   onHover,
 }: {
   onSelect?: (id: AssetId) => void;
   onHover: (id: AssetId, over: boolean) => void;
-  insetX: number;
+  sides: Sides;
   entries: LabelEntry[];
   selectedId: AssetId | null;
   hoveredId: AssetId | null;
@@ -301,7 +301,7 @@ export function LabelLayer({
     camera.updateMatrixWorld();
     const { width, height } = size;
     const l = last.current;
-    const key = `${layers.open}|${width}x${height}|${insetX}|${selectedId}|${hoveredId}|${entries.map((e) => e.name + e.value + e.card.rows + e.card.note).join('|')}`;
+    const key = `${layers.open}|${width}x${height}|${sides.left}-${sides.right}|${selectedId}|${hoveredId}|${entries.map((e) => e.name + e.value + e.card.rows + e.card.note).join('|')}`;
     const mounted = entries.every((e) => part(e.id).box === part(e.id).seen);
     const draw = () => {
       const now = performance.now();
@@ -353,11 +353,11 @@ export function LabelLayer({
       };
     });
 
-    l.placements = layoutLabels(l.inputs, width, height, l.placements, insetX, [
+    l.placements = layoutLabels(l.inputs, width, height, l.placements, sides, [
       projectBox(TUNNELS.clone().translate(_v.set(0, lift('tunnels'), 0)), camera, width, height),
-      { x0: 0, y0: 0, x1: width, y1: insetX ? 64 : 0 }, // the top bar
-      { x0: 0, y0: height - (insetX ? 104 : 0), x1: width, y1: height }, // the tools along the bottom
-    ], width < NARROW && height > 520 ? 48 : 0);
+      { x0: 0, y0: 0, x1: width, y1: width < NARROW ? 0 : 64 }, // the top bar
+      { x0: 0, y0: height - (width < NARROW ? 0 : 104), x1: width, y1: height }, // the tools along the bottom
+    ], width < NARROW ? (height > 520 ? 48 : 0) : sides.left && sides.right ? 0 : 106); // a side put away leaves its button under the title
     // The tip of a picked place stands clear of the model itself (Hits.tsx).
     for (const i of l.inputs) part(i.id as AssetId).box!.dataset.base = i.body.y1.toFixed();
     draw();

@@ -138,6 +138,11 @@ const en = {
     short: { temperature: 'Tunnels', comfort: 'Comfort', reserves: 'Reserves' },
     tabs: { goals: 'Heat goes to', status: 'Status', history: 'Records' },
   },
+  sides: {
+    name: { left: 'Status', right: 'Heat goes to' },
+    hide: { left: 'Hide the status panels', right: 'Hide the heat panels' },
+    show: { left: 'Show the status panels', right: 'Show the heat panels' },
+  },
   view: { label: 'View', in: 'Zoom in', out: 'Zoom out', home: 'Back to the full view' },
   scene: {
     label: '3D model of the heat network',
@@ -290,6 +295,11 @@ const zh: Copy = {
     closeLayers: '合上',
     short: { temperature: '隧道温度', comfort: '乘客舒适', reserves: '能源储备' },
     tabs: { goals: '热量去向', status: '状态', history: '记录' },
+  },
+  sides: {
+    name: { left: '状态', right: '热量去向' },
+    hide: { left: '收起状态卡片', right: '收起热量去向卡片' },
+    show: { left: '展开状态卡片', right: '展开热量去向卡片' },
   },
   view: { label: '视角', in: '放大', out: '缩小', home: '回到全景' },
   scene: {

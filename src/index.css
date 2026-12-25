@@ -311,6 +311,15 @@ a { color: var(--ink); }
   .side { position: absolute; z-index: 30; top: 76px; bottom: var(--pad); width: var(--side); display: flex; flex-direction: column; gap: 12px; pointer-events: none; }
   .side > * { pointer-events: auto; }
   .side--left { left: var(--pad); }
+  .side[hidden] { display: none; }
+  /* As tall as the title, with a larger area to press. */
+  .side .panel__head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .fold { position: relative; display: grid; place-items: center; width: 28px; height: 28px; margin: -5px -6px -5px 0; padding: 0; color: var(--ink-2); background: none; border: 0; border-radius: var(--r-ctl); }
+  .fold::before { content: ""; position: absolute; inset: -8px; }
+  .fold:hover { color: var(--ink); background: var(--well-hover); }
+  .unfold { position: absolute; z-index: 30; top: 76px; }
+  .unfold--left { left: var(--pad); }
+  .unfold--right { right: var(--pad); }
   /* Padding, cancelled by the offsets, keeps scroll clipping off the shadows and the corner lines. */
   .side--right { right: 0; width: calc(var(--side) + var(--pad) * 2); top: 72px; padding: 4px var(--pad) 40px; bottom: 0; overflow-y: auto; scrollbar-width: none; }
   .credit { position: absolute; z-index: 30; right: var(--pad); bottom: 10px; padding: 3px 7px; background: var(--panel); }
