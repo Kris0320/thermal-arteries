@@ -4,7 +4,9 @@
   color-scheme: dark;
 
   --field: #04080e;
-  --panel: rgba(5, 12, 21, 0.9);
+  /* Tinted glass. The blur melts the city's windows, which would otherwise show through as a grid. */
+  --panel: rgba(5, 12, 21, 0.8);
+  --glass: none;
   --panel-solid: #08121e;
   --well: rgba(110, 165, 215, 0.12);
   --well-hover: rgba(110, 165, 215, 0.22);
@@ -40,4 +42,7 @@
   --dur: 220ms;
   --ease: cubic-bezier(0.2, 0, 0.2, 1);
 }
+/* Only where the panels float over the model. */
+@media (min-width: 1024px) { :root { --glass: blur(12px); } }
+@media (prefers-reduced-transparency: reduce) { :root { --panel: var(--panel-solid); --glass: none; } }
 @media (prefers-reduced-motion: reduce) { :root { --dur: 0ms; } }

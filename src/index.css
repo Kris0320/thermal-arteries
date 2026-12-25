@@ -41,6 +41,7 @@ svg { flex: none; }
 
 /* Instrument frame: corner ticks on the panel, a rule under its title. */
 .panel { position: relative; }
+.panel, .btn--float, .key, .credit, .view { -webkit-backdrop-filter: var(--glass); backdrop-filter: var(--glass); }
 .panel::before {
   content: ""; position: absolute; inset: -1px; pointer-events: none;
   --c: rgba(170, 215, 255, 0.85);
