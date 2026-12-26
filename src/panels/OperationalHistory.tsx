@@ -8,7 +8,7 @@ export function OperationalHistory() {
   const t = useCopy();
   const history = useTwin((s) => s.operationalHistory);
   return (
-    <Panel title={t.history.title} className="history">
+    <Panel title={t.history.title} className="history quiet">
       {history.length === 0 ? (
         <p className="note">{t.history.empty}</p>
       ) : (

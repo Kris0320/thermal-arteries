@@ -17,6 +17,9 @@ const SHADOW = new MeshBasicMaterial({ color: '#000000' });
 /** Render layers that mark what to outline. */
 export const OUTLINE = { selected: 5, hovered: 6 } as const;
 
+/** Line width in px. It grows with the window, as the model does: 2.4 on a phone, 3.6 at 1080p, 6 on a wall. */
+export const outlinePx = (w: number, h: number) => Math.min(6, Math.max(2.4, Math.min(w, h) / 300));
+
 /** Flat shape of the picked object, then a line just outside its edge. */
 function createOutline() {
   const mask = new WebGLRenderTarget(1, 1, { samples: 4, depthBuffer: false, minFilter: LinearFilter, magFilter: LinearFilter });
@@ -97,7 +100,7 @@ export function Bloom({ glow }: { glow: boolean }) {
       scene.background = bg;
       scene.overrideMaterial = null;
       o.line.uniforms.px.value.set(1 / buffer.x, 1 / buffer.y);
-      o.line.uniforms.width.value = (kind === 'selected' ? 2.4 : 1.4) * dpr;
+      o.line.uniforms.width.value = outlinePx(size.width, size.height) * (kind === 'selected' ? 1 : 0.6) * dpr;
       o.line.uniforms.alpha.value = kind === 'selected' ? 1 : 0.7;
       gl.setRenderTarget(null);
       gl.autoClear = false;

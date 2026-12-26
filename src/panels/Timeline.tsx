@@ -1,20 +1,20 @@
 import { useState } from 'react';
-import { ChevronRight, Pause, Play } from 'lucide-react';
+import { Pause, Play } from 'lucide-react';
 import { useCopy } from '../i18n';
 import { hideTip, showTip } from '../scene/tips';
 import { seasonForQuarter, selectSeason } from '../state/selectors';
 import { useTwin } from '../state/twinStore';
+import { NextQuarter } from './NextQuarter';
 import { QUARTER_MS, usePlay } from './usePlay';
 
 const QUARTERS = [1, 2, 3, 4] as const;
 
-/** The thin bar, where there is no room for TimeZone. */
-export function Timeline() {
+/** The thin bar, where there is no room for TimeZone. `next`: the button is not under the goals just now. */
+export function Timeline({ next }: { next: boolean }) {
   const t = useCopy();
   const year = useTwin((s) => s.fiscalYear);
   const quarter = useTwin((s) => s.quarter);
   const season = useTwin(selectSeason);
-  const advance = useTwin((s) => s.advanceQuarter);
   const [playing, setPlaying] = useState(false);
   usePlay(playing);
 
@@ -49,9 +49,7 @@ export function Timeline() {
           </li>
         ))}
       </ol>
-      <button type="button" className="btn" onClick={advance}>
-        {t.time.next} <ChevronRight size={16} />
-      </button>
+      {next && <NextQuarter />}
     </section>
   );
 }

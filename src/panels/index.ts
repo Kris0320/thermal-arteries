@@ -3,7 +3,7 @@ export { Timeline } from './Timeline';
 export { TimeZone } from './TimeZone';
 export { Metrics } from './Metrics';
 export { Directives } from './Directives';
-export { EstateFeed } from './EstateFeed';
+export { Intro } from './Intro';
 export { OperationalHistory } from './OperationalHistory';
 export { AssetDock } from './AssetDock';
 export { MobileSheet, MobileTop } from './MobileShell';

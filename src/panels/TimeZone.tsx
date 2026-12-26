@@ -1,10 +1,11 @@
 import { useState } from 'react';
-import { ChevronRight, Pause, Play } from 'lucide-react';
+import { Pause, Play } from 'lucide-react';
 import { useCopy } from '../i18n';
 import { seasonForQuarter, selectSeason } from '../state/selectors';
 import { initialTwinState, useTwin, type Quarter } from '../state/twinStore';
 import { thermalCss } from '../ui/heat';
 import { chartYears, tempIn } from './quarterLog';
+import { NextQuarter } from './NextQuarter';
 import { QUARTER_MS, usePlay } from './usePlay';
 
 const QUARTERS: Quarter[] = [1, 2, 3, 4];
@@ -14,13 +15,13 @@ const LOW_C = 22, HIGH_C = 31;
 const TOP = 30, BASE = 70;
 const yOf = (c: number) => BASE - ((Math.min(HIGH_C, Math.max(LOW_C, c)) - LOW_C) / (HIGH_C - LOW_C)) * (BASE - TOP);
 
-/** The time bar where there is room: two years of quarters, and the tunnel temperature in each. */
-export function TimeZone() {
+/** The time bar where there is room: two years of quarters, and the tunnel temperature in each.
+ *  `next`: the button is not under the goals just now. */
+export function TimeZone({ next }: { next: boolean }) {
   const t = useCopy();
   const year = useTwin((s) => s.fiscalYear);
   const quarter = useTwin((s) => s.quarter);
   const season = useTwin(selectSeason);
-  const advance = useTwin((s) => s.advanceQuarter);
   useTwin((s) => s.operationalHistory); // starting again in the same quarter also redraws
   const [playing, setPlaying] = useState(false);
   usePlay(playing);
@@ -55,7 +56,7 @@ export function TimeZone() {
           </li>
         ))}
       </ol>
-      <button type="button" className="btn" onClick={advance}>{t.time.next} <ChevronRight size={16} /></button>
+      {next && <NextQuarter />}
     </section>
   );
 }

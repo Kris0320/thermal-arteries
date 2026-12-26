@@ -2,7 +2,7 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useState, type CSSProp
 import { useCopy, useLang } from './i18n';
 import { HoverTip } from './scene/HoverTip';
 import { SceneBoundary } from './ui/SceneBoundary';
-import { AssetDock, Directives, EstateFeed, Metrics, MobileSheet, MobileTop, OperationalHistory, Side, Timeline, TimeZone, TopBar, ViewControls } from './panels';
+import { AssetDock, Directives, Intro, Metrics, MobileSheet, MobileTop, OperationalHistory, Side, Timeline, TimeZone, TopBar, ViewControls } from './panels';
 import type { SideName } from './panels/Side';
 import type { Insets } from './scene/TwinCanvas';
 import { useNarrow } from './ui/useSheet';
@@ -49,8 +49,7 @@ export default function App() {
       {narrow ? <MobileTop /> : <TopBar />}
       {!narrow && (
         <Side side="left" open={open.left} onOpen={(left) => setOpen((o) => ({ ...o, left }))}>
-          <Metrics />
-          <OperationalHistory />
+          <Directives />
         </Side>
       )}
       <main className="scene" aria-label={t.scene.label} data-ready={ready || undefined}>
@@ -64,11 +63,12 @@ export default function App() {
       {narrow ? <MobileSheet expanded={expanded} onExpand={onExpand} onCover={setSheet} /> : (
         <>
           <Side side="right" open={open.right} onOpen={(right) => setOpen((o) => ({ ...o, right }))}>
-            <Directives />
-            <EstateFeed />
+            <Metrics />
+            <OperationalHistory />
           </Side>
           <AssetDock expanded={expanded} onExpand={onExpand} />
-          {stage.zone ? <TimeZone /> : <Timeline />}
+          {stage.zone ? <TimeZone next={!open.left} /> : <Timeline next={!open.left} />}
+          <Intro />
           <ViewControls />
         </>
       )}

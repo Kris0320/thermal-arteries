@@ -10,8 +10,8 @@ import { useSheet } from '../ui/useSheet';
 import { AssetDock } from './AssetDock';
 import { DesignRules } from './DesignRules';
 import { Directives } from './Directives';
-import { EstateFeed } from './EstateFeed';
-import { Metrics } from './Metrics';
+import { changeBetween, readingsOf, useGuide } from './guide';
+import { Metrics, useOutlook } from './Metrics';
 import { OperationalHistory } from './OperationalHistory';
 import { Brand } from './Brand';
 import { Timeline } from './Timeline';
@@ -72,6 +72,9 @@ function Readings({ onOpen }: { onOpen: () => void }) {
   const comfort = useTwin((s) => s.passengerComfortPct);
   const reserves = useTwin((s) => s.energyReservesPct);
   const shedding = useTwin((s) => s.gridStatus) === 'load_shedding';
+  const at = useGuide((s) => s.at), was = useGuide((s) => s.was), ahead = useOutlook();
+  const moved = at === 3 && was ? changeBetween(was, readingsOf(useTwin.getState())) : null;
+  const coming = at === 2 && ahead ? { temperature: `→ ${ahead.temperature.toFixed(1)}`, comfort: `→ ${Math.round(ahead.comfort)}`, reserves: `→ ${Math.round(ahead.reserves)}` } : null;
   const items = [
     { id: 'temperature', value: `${temp.toFixed(1)}°C`, colour: thermalCss(temp) },
     { id: 'comfort', value: `${Math.round(comfort)}%`, colour: comfort >= 50 ? 'var(--c-good)' : undefined },
@@ -82,7 +85,7 @@ function Readings({ onOpen }: { onOpen: () => void }) {
       {items.map((i) => (
         <button key={i.id} type="button" onClick={onOpen}>
           <small>{i.id === 'reserves' && shedding && <TriangleAlert size={12} aria-label={t.metrics.shedding} />}{t.phone.short[i.id]}</small>
-          <span className="num" style={{ color: i.colour }}>{i.value}</span>
+          <span className="num" style={{ color: i.colour }}>{i.value}{(moved || coming) && <em>{(moved ?? coming)![i.id]}</em>}</span>
         </button>
       ))}
     </div>
@@ -115,7 +118,7 @@ export function MobileSheet({ expanded, onExpand, onCover }: { expanded: boolean
           <button type="button" className="sheet__handle" aria-expanded={level !== 'peek'} aria-label={level === 'full' ? t.phone.lower : t.phone.raise} onClick={() => setLevel(NEXT_LEVEL[level])}>
             <ChevronUp size={18} aria-hidden="true" />
           </button>
-          <Timeline />
+          <Timeline next={tab !== 'goals' || level === 'peek'} />
           <Readings onOpen={() => show('status')} />
           <div className="m-tabs" role="tablist" aria-label={t.phone.controls}>
             {TABS.map((id, i) => (
@@ -134,7 +137,7 @@ export function MobileSheet({ expanded, onExpand, onCover }: { expanded: boolean
           </div>
         </div>
         <div className="sheet__body" id="sheet-body" role="tabpanel" aria-labelledby={`tab-${tab}`} ref={body}>
-          {tab === 'goals' && <><Directives /><EstateFeed /></>}
+          {tab === 'goals' && <Directives />}
           {tab === 'status' && <><Metrics /><AssetDock expanded={expanded} onExpand={onExpand} /></>}
           {tab === 'history' && <OperationalHistory />}
         </div>
