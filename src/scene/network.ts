@@ -152,28 +152,43 @@ export const TANKS = { x: -4.55, z: [-1.05, -0.35, 0.35, 1.05], r: 0.29, h: 1.6 
 export const BATTERY_ANCHOR: [number, number, number] = [BATTERY_X, PIPE_Y + 0.06, 0];
 export const ESTATE_ANCHOR: [number, number, number] = [ESTATE_X, STREET_Y, 0];
 
-// ── Routing sets (edge ids that carry flow per destination) ───────────────
+// ── Heat routes ───────────────────────────────────────────────────────────
 // DERIVED FROM DESTINATION ONLY. `farms` is shared by farm_supply and
 // revenue_priority by design — the directive distinction belongs to the
 // dashboard and must not be fabricated here.
-const ARTERY_IDS = EDGES.filter((e) => e.kind === 'artery').map((e) => e.id);
-const CROSS_IDS = EDGES.filter((e) => e.kind === 'cross').map((e) => e.id);
+/** A stretch of heat pipe with heat moving in it, always from `from` to `to`.
+ *  `at` is how far the heat has come from the tunnel wall, so that the bands
+ *  carry on from one stretch to the next. */
+export interface HeatRun { id: string; from: [number, number, number]; to: [number, number, number]; at: number }
+type Destination = 'battery' | 'farms' | 'estate';
 
-export const ROUTE_EDGES: Record<'battery' | 'farms' | 'estate', string[]> = {
-  battery: [...ARTERY_IDS, ...CROSS_IDS, 'spur-battery', 'riser-battery'],
-  farms: [...ARTERY_IDS, ...CROSS_IDS, 'riser-farm-1', 'riser-farm-2', 'riser-farm-3'],
-  estate: [...ARTERY_IDS, ...CROSS_IDS, 'spur-estate', 'riser-estate'],
+const centre = (x: number): [number, number, number] => [x, PIPE_Y, 0];
+/** Out of both tunnels, down or up the cross-runs, to the centre pipe. The
+ *  tunnels themselves have no bands: they are where the heat comes from. */
+const INTO_CENTRE: HeatRun[] = CROSS_X.flatMap((x, c) => [ARTERY_Z[0], ARTERY_Z[2]].map((z, i): HeatRun => {
+  const wall = PIPE_R / Math.hypot(z, rowY(z) - PIPE_Y);
+  return { id: `cross-${c}-${i}`, from: [x, rowY(z) + (PIPE_Y - rowY(z)) * wall, z * (1 - wall)], to: centre(x), at: 0 };
+}));
+const CROSS_LENGTH = Math.hypot(ARTERY_Z[2], rowY(ARTERY_Z[2]) - PIPE_Y) - PIPE_R;
+const along = (id: string, x0: number, x1: number): HeatRun => ({ id, from: centre(x0), to: centre(x1), at: CROSS_LENGTH });
+
+/** Along the centre pipe, only as far as the place that takes the heat. */
+export const HEAT_RUNS: Record<Destination, HeatRun[]> = {
+  battery: [...INTO_CENTRE, along('west', CROSS_X[1], BATTERY_X)],
+  farms: [
+    ...INTO_CENTRE,
+    along('to-farm-1', CROSS_X[0], FARM_X[0]),
+    along('to-farm-2-west', CROSS_X[0], FARM_X[1]),
+    along('to-farm-2-east', CROSS_X[1], FARM_X[1]),
+    along('to-farm-3', CROSS_X[1], FARM_X[2]),
+  ],
+  estate: [...INTO_CENTRE, along('east', CROSS_X[0], ESTATE_X)],
 };
 
-/**
- * Flow direction along an edge for a destination: +1 = from→to, −1 = to→from.
- * Heat travels west to the battery, east to the estate, and up the risers.
- */
-export function flowDirection(edgeId: string, destination: 'battery' | 'farms' | 'estate'): number {
-  if (edgeId === 'riser-battery') return -1; // down into the store
-  if (edgeId.startsWith('riser-')) return 1; // up to the surface
-  if (edgeId === 'spur-battery') return 1; // outward to the vessel
-  if (edgeId === 'spur-estate') return 1; // outward to the manifold
-  if (edgeId.startsWith('cross-')) return destination === 'battery' ? -1 : 1;
-  return destination === 'battery' ? -1 : 1; // arteries: west for storage, east otherwise
-}
+/** The uprights that carry the heat on: up to the street, or down to the store.
+ *  Same `at` as above, at the foot of the upright. */
+export const HEAT_RISERS: Record<Destination, { id: string; up: boolean; at: number }[]> = {
+  battery: [{ id: 'riser-battery', up: false, at: CROSS_LENGTH + CROSS_X[1] - BATTERY_X }],
+  farms: FARM_X.map((x, i) => ({ id: `riser-farm-${i + 1}`, up: true, at: CROSS_LENGTH + Math.min(...CROSS_X.map((c) => Math.abs(c - x))) })),
+  estate: [{ id: 'riser-estate', up: true, at: CROSS_LENGTH + ESTATE_X - CROSS_X[0] }],
+};

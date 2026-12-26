@@ -28,6 +28,7 @@ export function AssetDock({ expanded, onExpand }: { expanded: boolean; onExpand:
       <button type="button" className="btn btn--float" aria-pressed={expanded} onClick={onExpand}>
         <Layers size={16} /> {expanded ? t.dock.close : t.dock.open}
       </button>
+      <p className="key key--flow"><i aria-hidden="true" /><span>{t.dock.flow}</span></p>
       <p className="key">
         <span>{t.dock.scale}</span>
         <span>{t.dock.cooler}</span><i aria-hidden="true" /><span>{t.dock.warmer}</span>

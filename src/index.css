@@ -323,6 +323,12 @@ svg { flex: none; }
 .key { display: flex; align-items: center; justify-content: center; gap: 8px; height: 34px; padding: 0 12px; background: var(--panel); border-radius: 3px; font-size: 13px; color: var(--ink-2); }
 .key span:first-child { margin-right: 4px; font-weight: 600; color: var(--ink); }
 .key i { width: 84px; height: 7px; background: linear-gradient(90deg, var(--t-cool), var(--t-mid), var(--t-warm)); }
+/* a piece of pipe with one band in it, as in the model */
+.key.key--flow i { width: 26px; height: 9px; background: linear-gradient(90deg, var(--t-warm) 30%, #fff1e4 45% 55%, var(--t-warm) 70%) center / 8px 100% no-repeat, #2c5f93; }
+.key.key--flow span { margin: 0; font-weight: 600; color: var(--ink); white-space: nowrap; }
+.m-tools .key.key--flow span { font-weight: 400; color: inherit; }
+[data-zone] .key.key--flow { gap: 6px; padding: 0 8px; }
+[data-zone] .key.key--flow i { width: 22px; }
 /* Floats above the row, so opening the layers moves nothing. */
 .dock__tools { position: relative; }
 .dock__tools .key--note { position: absolute; bottom: calc(100% + 8px); left: 50%; transform: translateX(-50%); white-space: nowrap; }
@@ -551,6 +557,8 @@ a { color: var(--ink); }
   .sheet .place { padding: 6px 0; }
   .layer-name strong { font-size: 13px; }
 }
+/* small phones: both keys still fit beside the button */
+@media (max-width: 389.98px) { .m-tools { gap: 6px; } .m-tools .key, .m-tools .btn { padding: 0 8px; } .m-tools .key { gap: 5px; } .m-tools .key i { width: 24px; } .m-tools .key.key--flow i { width: 18px; } }
 @media (max-width: 1023.98px) and (prefers-reduced-motion: reduce) { .sheet, .m-tools { transition: none; } }
 /* The full line would run into the buttons. */
 @media (max-width: 374.98px) {

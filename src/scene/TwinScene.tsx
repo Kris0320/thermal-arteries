@@ -31,7 +31,8 @@ import {
   JUNCTIONS,
   FARM_ANCHORS,
   BATTERY_ANCHOR,
-  ROUTE_EDGES,
+  HEAT_RUNS,
+  HEAT_RISERS,
   PIPE_Y,
   PIPE_R,
   HEAT_R,
@@ -46,7 +47,7 @@ import {
   ARTERY_X0,
   ARTERY_X1,
   ARTERY_Z,
-  flowDirection,
+  type HeatRun,
   type PipeEdge,
 } from './network';
 import { segmentTempC, thermalColor } from './thermal';
@@ -181,39 +182,25 @@ const TUNNEL_GLASS = 0.07;
 const isTunnel = (e: PipeEdge) => e.kind === 'artery' && e.row !== 1;
 
 // ── Flow band: ROUTING MOTION only — the SECONDARY layer ──────────────────
-function FlowBand({
-  edge,
-  direction,
-  band,
-}: {
-  edge: PipeEdge;
-  direction: number;
-  band: Texture;
-}) {
-  const { mid, length, quaternion } = useMemo(() => edgeTransform(edge.from, edge.to), [edge]);
+/** How far the bands have moved, in tiles. One clock for all, so that they keep
+ *  in step where one pipe hands over to the next. */
+const flowed = (time: number) => (time * ROUTE.speed) % 1;
+
+function FlowBand({ run, band }: { run: HeatRun; band: Texture }) {
+  const { mid, length, quaternion } = useMemo(() => edgeTransform(run.from, run.to), [run]);
   const tex = useMemo(() => {
     const t = band.clone();
     t.needsUpdate = true;
-    t.wrapS = t.wrapT = RepeatWrapping;
-    t.repeat.set(1, Math.max(1, Math.round(length * ROUTE.bandsPerUnit)));
+    t.repeat.set(1, length * ROUTE.bandsPerUnit);
     return t;
   }, [band, length]);
 
-  useFrame((_, dt) => {
-    tex.offset.y = (tex.offset.y - direction * dt * ROUTE.speed) % 1;
-  });
+  useFrame(({ clock }) => { tex.offset.y = run.at * ROUTE.bandsPerUnit - flowed(clock.elapsedTime); });
 
   return (
     <mesh position={mid} quaternion={quaternion} renderOrder={2}>
-      <cylinderGeometry
-        args={[edge.radius * ROUTE.radiusScale, edge.radius * ROUTE.radiusScale, length, 40, 1, true] /* as round as the pipe, or its wall cuts through */}
-      />
-      <meshBasicMaterial
-        map={tex}
-        transparent
-        opacity={isTunnel(edge) ? 0.6 : ROUTE.opacity}
-        depthWrite={false}
-      />
+      <cylinderGeometry args={[HEAT_R * ROUTE.radiusScale, HEAT_R * ROUTE.radiusScale, length, 40, 1, true] /* as round as the pipe, or its wall cuts through */} />
+      <meshBasicMaterial map={tex} transparent opacity={ROUTE.opacity} depthWrite={false} />
     </mesh>
   );
 }
@@ -235,16 +222,19 @@ const RISERS: Riser[] = [
   { id: 'riser-battery', x: BATTERY_X, z: 0, y0: BATTERY_ANCHOR[1], from: 'store', y1: PIPE_Y, to: 'tunnels' },
 ];
 
-function RiserBand({ riser, direction, band, still }: { riser: Riser; direction: number; band: Texture; still: boolean }) {
+function RiserBand({ riser, up, at, band, still }: { riser: Riser; up: boolean; at: number; band: Texture; still: boolean }) {
   const tex = useMemo(() => {
     const t = band.clone();
     t.needsUpdate = true;
     return t;
   }, [band]);
-  useFrame((_, dt) => {
+  useFrame(({ clock }) => {
     const length = Math.max(0.1, riser.y1 + lift(riser.to) - riser.y0 - lift(riser.from));
     tex.repeat.y = Math.max(1, length * ROUTE.bandsPerUnit);
-    if (!still) tex.offset.y = (tex.offset.y - direction * dt * ROUTE.speed) % 1;
+    if (still) return;
+    const start = at * ROUTE.bandsPerUnit - flowed(clock.elapsedTime);
+    // The tile is the same both ways round, so downwards is upwards mirrored.
+    tex.offset.y = up ? start : -tex.repeat.y - start;
   });
   return (
     <Stretch {...riser} radius={RISER_R * 1.04} open renderOrder={2}>
@@ -271,12 +261,12 @@ const LAYER_NAMES: { name: LayerName; y: number }[] = [
 
 /** Still cue (reduced motion, or inert): a static collar at the edge midpoint marking the route,
  *  so the active path stays discoverable with no movement at all. */
-function RouteMarker({ edge }: { edge: PipeEdge }) {
-  const { mid, length, quaternion } = useMemo(() => edgeTransform(edge.from, edge.to), [edge]);
+function RouteMarker({ run }: { run: HeatRun }) {
+  const { mid, length, quaternion } = useMemo(() => edgeTransform(run.from, run.to), [run]);
   return (
     <mesh position={mid} quaternion={quaternion} renderOrder={2}>
       <cylinderGeometry
-        args={[edge.radius * 1.09, edge.radius * 1.09, Math.min(0.34, length * 0.28), 14, 1, true]}
+        args={[HEAT_R * 1.09, HEAT_R * 1.09, Math.min(0.34, length * 0.28), 14, 1, true]}
       />
       <meshBasicMaterial color={SCENE_TOKENS.thermalWarm} transparent opacity={0.85} depthWrite={false} />
     </mesh>
@@ -339,12 +329,6 @@ export function TwinScene({
 
   /** Static collars replace the travelling bands: on request, or when inert. */
   const still = reducedMotion || !interactive;
-
-  // ROUTING: derived from destination only.
-  const activeEdges = useMemo(
-    () => (destination === 'paused' ? new Set<string>() : new Set(ROUTE_EDGES[destination])),
-    [destination],
-  );
 
   const paused = destination === 'paused';
   const c = t.places;
@@ -433,17 +417,16 @@ export function TwinScene({
         ))}
 
         {/* SECONDARY layer — routing */}
-        {destination !== 'paused' && EDGES.filter((e) => activeEdges.has(e.id)).map((e) =>
-          still ? <RouteMarker key={`route-${e.id}`} edge={drawn(e)} />
-            : <FlowBand key={`route-${e.id}`} edge={drawn(e)} direction={flowDirection(e.id, destination)} band={band} />,
+        {destination !== 'paused' && HEAT_RUNS[destination].map((r) =>
+          still ? <RouteMarker key={r.id} run={r} /> : <FlowBand key={r.id} run={r} band={band} />,
         )}
       </Layer>
 
       {RISERS.map((r) => (
         <Stretch key={r.id} {...r} radius={RISER_R}><meshStandardMaterial color={STRUCT_DIM} roughness={0.6} metalness={0.2} /></Stretch>
       ))}
-      {destination !== 'paused' && RISERS.filter((r) => activeEdges.has(r.id)).map((r) => (
-        <RiserBand key={`route-${r.id}`} riser={r} direction={flowDirection(r.id, destination)} band={band} still={still} />
+      {destination !== 'paused' && HEAT_RISERS[destination].map((r) => (
+        <RiserBand key={`route-${r.id}`} riser={RISERS.find((x) => x.id === r.id)!} up={r.up} at={r.at} band={band} still={still} />
       ))}
 
       <Layer name="surface">

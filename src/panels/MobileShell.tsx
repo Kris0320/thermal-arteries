@@ -110,6 +110,7 @@ export function MobileSheet({ expanded, onExpand, onCover }: { expanded: boolean
         <button type="button" className="btn btn--float" aria-pressed={expanded} aria-label={expanded ? t.dock.close : t.dock.open} onClick={onExpand}>
           <Layers size={16} aria-hidden="true" /> {expanded ? t.phone.closeLayers : t.phone.openLayers}
         </button>
+        <p className="key key--flow"><i aria-hidden="true" /><span>{t.dock.flow}</span></p>
         <p className="key" aria-label={t.dock.scale}><span>{t.dock.cooler}</span><i aria-hidden="true" /><span>{t.dock.warmer}</span></p>
         {expanded && <p className="m-scale" role="status">{t.dock.enlarged}</p>}
       </div>
