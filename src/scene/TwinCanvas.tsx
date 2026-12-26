@@ -73,6 +73,9 @@ function fitDistance(aspect: number, dir: Vector3, corners: Vector3[]) {
   return dist * 1.06; // ≈12–16px of visual safe padding
 }
 
+/** Room for the layer names on a phone, in px. */
+const NAMES_SHIFT = 22;
+
 /** How far the view may tilt, in degrees from straight down. */
 const POLAR = [58, 86] as const;
 
@@ -123,7 +126,8 @@ function CameraRig({
     controls.current.maxDistance = dist * 1.2;
   };
 
-  const shift = () => camera.setViewOffset(width, height, 0, (bottom.current - insets.top) / 2 - (insets.tight ? 5 * (insets.scale ?? 1) : 0), width, height);
+  // On a phone the opened block moves right: the layer names stand on its left.
+  const shift = () => camera.setViewOffset(width, height, freeW < 640 ? -NAMES_SHIFT * layers.open : 0, (bottom.current - insets.top) / 2 - (insets.tight ? 5 * (insets.scale ?? 1) : 0), width, height);
   useLayoutEffect(() => {
     bottom.current = insets.bottom;
     // First frame uses the default angle; later resizes keep whatever angle the
@@ -175,6 +179,7 @@ function CameraRig({
     off.phi = MathUtils.clamp(off.phi, MathUtils.degToRad(POLAR[0]), MathUtils.degToRad(POLAR[1]));
     target.add(b.center).sub(a.center);
     camera.position.setFromSpherical(off).add(target);
+    shift();
     camera.lookAt(target);
     seen.current = layers.open;
   }, -2);
