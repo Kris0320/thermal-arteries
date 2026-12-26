@@ -3,8 +3,7 @@
 // Single source of truth for panels/ (Area A) and scene/ (Area B).
 //
 // v2 changes are evidence-driven, from the structural audit of the source
-// demo video. See SPEC.md §2 for the provenance table
-// (reference | inferred | derived | simulated) and §9 for open assumptions.
+// demo video.
 //
 // Invariants:
 //   • No two independently-writable sources of truth. Season, heat
@@ -75,7 +74,7 @@ export interface TwinState {
   // ── time ──────────────────────────────────────────────────────────────
   // `season` is intentionally ABSENT — derive via selectSeason(). Mapping
   // (Q1 Winter · Q2 Spring · Q3 Summer · Q4 Autumn) is source-confirmed.
-  // Intra-quarter progress is intentionally NOT stored — see SPEC §5
+  // Intra-quarter progress is intentionally NOT stored
   // (candidate SimulationClock concern).
   fiscalYear: number;
   quarter: Quarter;
