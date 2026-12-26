@@ -32,7 +32,8 @@ const en = {
   about: {
     title: 'About this prototype',
     paragraphs: [
-      'The London Underground gives off heat all year. Thermal Arteries imagines an operator who can store that heat, or send it to farms and homes.',
+      'Deep Tube lines in London have been getting hotter over the years, and passengers feel it. Most of that heat is never put to use.',
+      'Thermal Arteries imagines a system that collects this heat, then stores it or sends it to farms and homes. The tunnels cool down, and the heat becomes useful. Here, you decide where it goes.',
       'This is a speculative student project from the Royal College of Art. It is not made by or connected with Transport for London.',
     ],
     /** Three parts: before the link, its text, after it. */
@@ -209,7 +210,8 @@ const zh: Copy = {
   about: {
     title: '关于这个原型',
     paragraphs: [
-      '伦敦地铁全年都在散热。Thermal Arteries 设想有一位运营人员，可以把这些热量储存起来，或者送到农场和住宅。',
+      '伦敦地铁的深层线路这些年越来越热，乘客坐车很不舒服，而这些热量大多没有被利用。',
+      'Thermal Arteries 设想了一套系统：把地铁里的热量收集起来，储存好，或者送到农场和住宅。这样隧道能降温，热量也有了用处。在这个原型里，由你决定热量送去哪里。',
       '这是英国皇家艺术学院的一个思辨性学生项目，不是伦敦交通局的作品，也与其没有关联。',
     ],
     source: ['周围的建筑、主路和大部分树木来自真实地图，视角是从柏蒙西望向西北，数据来自 ', 'OpenStreetMap', '。地图里缺少的建筑高度和所有树木的大小是估计的。'],
