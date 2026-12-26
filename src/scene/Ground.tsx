@@ -262,7 +262,7 @@ const groundMaterial = (part: Part) => new ShaderMaterial({
     void main() {
       ${clip(part)}
       float d = length(max(abs(vP - vec2(${CX.toFixed(3)}, ${CZ.toFixed(3)})) - vec2(${(W / 2).toFixed(3)}, ${(D / 2).toFixed(3)}), 0.0));
-      vec3 col = vec3(0.0040, 0.0105, 0.0210) + ${part === 'floor' ? 'vec3(0.014, 0.036, 0.068) * exp(-d * 0.75) + vec3(0.0050, 0.0150, 0.0320) * exp(-d * 0.13)' : 'vec3(0.0045, 0.0150, 0.0320) * exp(-d * 0.16)'};
+      vec3 col = ${part === 'floor' ? 'vec3(0.0016, 0.0040, 0.0078)' : 'vec3(0.0040, 0.0105, 0.0210)'} + ${part === 'floor' ? 'vec3(0.016, 0.040, 0.074) * exp(-d * 1.1) + vec3(0.0020, 0.0060, 0.0125) * exp(-d * 0.42)' : 'vec3(0.0045, 0.0150, 0.0320) * exp(-d * 0.16)'};
       gl_FragColor = vec4(haze(col, vD), 1.0);
       #include <colorspace_fragment>
     }`,

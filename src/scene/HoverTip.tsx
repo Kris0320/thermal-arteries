@@ -103,10 +103,13 @@ export function HoverTip({ narrow }: { narrow: boolean }) {
   const words = describe(tip, t, state);
   return (
     <div ref={ref} id="tip" className="tip" role="tooltip">
-      <strong>{words.name}</strong>
-      <p>{words.text}</p>
-      {words.rows && <dl>{words.rows.map(([k, v]) => <div key={k}><dt>{k}</dt><dd className={isReading(v) ? 'num' : undefined}>{v}</dd></div>)}</dl>}
-      {words.more && !narrow && !pointer.touch && <small>{words.more}</small>}
+      {/* Scaled inside, so that the box itself is measured in window pixels. */}
+      <div>
+        <strong>{words.name}</strong>
+        <p>{words.text}</p>
+        {words.rows && <dl>{words.rows.map(([k, v]) => <div key={k}><dt>{k}</dt><dd className={isReading(v) ? 'num' : undefined}>{v}</dd></div>)}</dl>}
+        {words.more && !narrow && !pointer.touch && <small>{words.more}</small>}
+      </div>
     </div>
   );
 }

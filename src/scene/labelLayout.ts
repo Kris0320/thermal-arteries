@@ -96,7 +96,7 @@ const overlap = (a: Rect, b: Rect) =>
   Math.max(0, Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0)) * Math.max(0, Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0));
 
 /** The side of the node where a card hides least of it and of the others. */
-function besideNode(l: LabelInput, bodies: readonly Rect[], width: number, height: number, sides: Sides, previous?: number) {
+function besideNode(l: LabelInput, bodies: readonly Rect[], width: number, height: number, sides: Sides, insetBottom: number, previous?: number) {
   const b = l.body, cx = (b.x0 + b.x1) / 2, cy = (b.y0 + b.y1) / 2;
   const spots = [
     [b.x0 - CARD_GAP - l.w / 2, cy], [b.x1 + CARD_GAP + l.w / 2, cy],
@@ -105,7 +105,7 @@ function besideNode(l: LabelInput, bodies: readonly Rect[], width: number, heigh
   let best = { x: 0, y: 0, slot: 0 }, least = Infinity;
   spots.forEach(([sx, sy], i) => {
     const x = clamp(sx, sides.left + EDGE_PAD + l.w / 2, width - sides.right - EDGE_PAD - l.w / 2);
-    const y = clamp(sy, EDGE_PAD + l.h / 2, height - EDGE_PAD - l.h / 2);
+    const y = clamp(sy, EDGE_PAD + l.h / 2, height - Math.max(EDGE_PAD, insetBottom) - l.h / 2);
     const r = around(x, y, l.w, l.h);
     // its own node counts most; the side in use has to be clearly beaten
     const cost = overlap(r, b) * 3 + bodies.reduce((sum, o) => sum + overlap(r, o), 0) - (previous === CARD_SLOT + i ? 2500 : 0);
@@ -126,6 +126,8 @@ export function layoutLabels(
   avoid: readonly Rect[] = [],
   /** Height at the top that belongs to the title. */
   insetTop = 0,
+  /** Height at the bottom under the time and the tools, which would cover a card. */
+  insetBottom = 0,
 ): Map<string, LabelPlacement> {
   const out = new Map<string, LabelPlacement>();
   const placed: Rect[] = [];
@@ -154,7 +156,7 @@ export function layoutLabels(
     const prevSlot = prev?.mode === 'label' && prev.slot < SLOTS.length ? prev.slot : 0;
 
     if (l.card) {
-      const { x, y, slot: side } = besideNode(l, [...bodies, ...avoid], width, height, sides, prev?.slot);
+      const { x, y, slot: side } = besideNode(l, [...bodies, ...avoid], width, height, sides, insetBottom, prev?.slot);
       placed.push(around(x, y, l.w, l.h));
       out.set(l.id, { mode: 'label', x, y, slot: side });
       continue;

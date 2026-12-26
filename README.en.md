@@ -32,7 +32,7 @@ The first web version looked like a diagram. Adding a city made it richer, but t
 
 ### 2. Each colour means one thing
 
-In the first demo, warmer pipes turned greener, and green usually means “fine”. Now blue to orange is temperature, white is what you selected, and red is only for warnings, always with an icon and words. The rules are on the page under “Design rules”, and in full in [docs/colour-rules.md](docs/colour-rules.md).
+In the first demo, warmer pipes turned greener, and green usually means “fine”. Now blue to orange is temperature, orange pulses are heat on the move, white is what you selected, and red is only for warnings, always with an icon and words. The rules are on the page under “Design rules”, and in full in [docs/colour-rules.md](docs/colour-rules.md).
 
 ![Top: before and after the colour change. Bottom: the design rules, open beside the model](docs/readme/colour.en.webp)
 

@@ -11,6 +11,18 @@ export interface Change { what: ChangeId; by: string }
 const changes = new Map<string, Change[]>();
 const keyOf = (e: { fiscalYear: number; quarter: number }) => `${e.fiscalYear}-${e.quarter}`;
 
+/** Tunnel temperature of every quarter seen so far. None is made up for earlier ones. */
+const temps = new Map<string, number>();
+const noteTemp = (s: TwinState) => temps.set(keyOf(s), s.ambientTempC);
+noteTemp(useTwin.getState());
+export const tempIn = (fiscalYear: number, quarter: number) => temps.get(keyOf({ fiscalYear, quarter }));
+
+/** The two years on the chart: last year and this one, or, in the first year, this one and the next. */
+export const chartYears = (year: number, first: number): [number, number] => {
+  const from = Math.max(first, year - 1);
+  return [from, from + 1];
+};
+
 export function describeChange(now: TwinState, was: TwinState): Change[] {
   const out: Change[] = [];
   const add = (what: ChangeId, by: number, unit: string, digits: number) => {
@@ -30,7 +42,8 @@ useTwin.subscribe((now, was) => {
   const [latest] = now.operationalHistory;
   if (now.quarter !== was.quarter && latest?.fiscalYear === now.fiscalYear && latest.quarter === now.quarter && was.operationalHistory.length <= now.operationalHistory.length
     && now.operationalHistory[1] === was.operationalHistory[0]) changes.set(keyOf(latest), describeChange(now, was));
-  else changes.clear(); // reset
+  else { changes.clear(); temps.clear(); } // reset
+  noteTemp(now);
 });
 
 export const changesIn = (e: { fiscalYear: number; quarter: number }) => changes.get(keyOf(e)) ?? [];

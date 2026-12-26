@@ -1,13 +1,13 @@
 import { useRef, type KeyboardEvent } from 'react';
-import { Building2, PoundSterling, Sprout, Users } from 'lucide-react';
+import { Building2, PoundSterling, Sprout, TrainFront } from 'lucide-react';
 import { useCopy } from '../i18n';
 import { useTwin, type OperatingDirective } from '../state/twinStore';
 import { destinationForDirective, selectDirectiveActive, selectHeatDestination } from '../state/selectors';
 import { Panel } from '../ui/primitives';
 import { FoldButton } from './Side';
 
-const OPTIONS: { value: OperatingDirective; icon: typeof Users }[] = [
-  { value: 'passenger_priority', icon: Users },
+const OPTIONS: { value: OperatingDirective; icon: typeof Sprout }[] = [
+  { value: 'passenger_priority', icon: TrainFront },
   { value: 'farm_supply', icon: Sprout },
   { value: 'housing_supply', icon: Building2 },
   { value: 'revenue_priority', icon: PoundSterling },
@@ -20,6 +20,7 @@ export function Directives() {
   const active = useTwin(selectDirectiveActive);
   const destination = useTwin(selectHeatDestination);
   const setDirective = useTwin((s) => s.setDirective);
+  const full = useTwin((s) => s.heatBatteryChargePct >= 100) && destination === 'battery';
   const toggleAto = useTwin((s) => s.toggleAto);
   const selected = useTwin((s) => s.selectedAssetId);
   const select = useTwin((s) => s.selectAsset);
@@ -64,7 +65,7 @@ export function Directives() {
         <span>{t.goals.autopilot}</span>
         <i aria-hidden="true" />
       </button>
-      <p className="note" aria-live="polite">{t.goals.now[destination].map((part, i) => typeof part === 'string' ? part : (
+      <p className="note" aria-live="polite">{(full ? t.goals.full : t.goals.now[destination]).map((part, i) => typeof part === 'string' ? part : (
         <button key={i} type="button" className="place" aria-pressed={selected === part.id} onClick={() => select(selected === part.id ? null : part.id)}>{part.name}</button>
       ))}</p>
     </Panel>

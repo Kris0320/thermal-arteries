@@ -77,6 +77,7 @@ svg { flex: none; }
 .scene-fallback__title { font-weight: 650; font-size: 16px; }
 
 /* Names of the opened layers, hung off the left edge of each plate. */
+.layer-name > * { zoom: var(--k, 1); }
 .layer-name { text-shadow: 0 0 6px var(--field), 0 0 3px var(--field); position: relative; transform: translate(-100%, -10px); display: grid; padding-right: 40px; text-align: right; white-space: nowrap; opacity: 0; transition: opacity var(--dur) var(--ease); }
 .layer-name[data-open] { opacity: 1; transition-delay: 450ms; }
 .layer-name::after { content: ''; position: absolute; right: 4px; top: 10px; width: 28px; height: 1px; background: var(--rule-strong); }
@@ -93,7 +94,7 @@ svg { flex: none; }
 .layer-name span { font-size: 12px; color: var(--ink-2); }
 
 /* Card of the selected place: the label, opened up. */
-.card { width: 232px; white-space: normal; text-align: left; font-weight: 400; color: var(--ink-2); }
+.card { zoom: var(--k, 1); width: 232px; white-space: normal; text-align: left; font-weight: 400; color: var(--ink-2); }
 .card header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 7px; }
 .card header strong { font-size: 15px; font-weight: 650; color: var(--ink); }
 .card header i { font-style: normal; font-size: 18px; line-height: 1; color: var(--ink-2); }
@@ -103,7 +104,8 @@ svg { flex: none; }
 .card p { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--rule); font-size: 13px; line-height: 1.4; }
 
 /* Tip: says what the thing under the pointer is. Never takes the pointer. */
-.tip { position: fixed; z-index: 60; top: 0; left: 0; width: max-content; max-width: min(272px, calc(100vw - 16px)); padding: 11px 13px; pointer-events: none; color: var(--ink-2); background: var(--panel-solid); border-radius: var(--r-panel); box-shadow: 0 0 0 1px var(--rule-strong), 0 12px 32px rgba(0, 0, 0, 0.5); animation: tip var(--dur) var(--ease); }
+.tip > div { zoom: var(--k, 1); max-width: min(246px, calc(100vw - 42px)); padding: 11px 13px; }
+.tip { position: fixed; z-index: 60; top: 0; left: 0; width: max-content; pointer-events: none; color: var(--ink-2); background: var(--panel-solid); border-radius: var(--r-panel); box-shadow: 0 0 0 1px var(--rule-strong), 0 12px 32px rgba(0, 0, 0, 0.5); animation: tip var(--dur) var(--ease); }
 @keyframes tip { from { opacity: 0; } }
 .tip strong { font-size: 15px; font-weight: 650; color: var(--ink); }
 .tip p { margin-top: 3px; font-size: 13px; line-height: 1.45; text-wrap: pretty; }
@@ -172,7 +174,7 @@ svg { flex: none; }
 .top__actions .icon-btn { width: 38px; height: 38px; }
 
 /* ── Design rules ─────────────────────────────────────────────────────────── */
-.drawer { width: 460px; max-width: 94vw; height: 100dvh; max-height: none; margin: 0 0 0 auto; padding: 0; border: 0; color: var(--ink); background: var(--panel-solid); box-shadow: var(--lift); }
+.drawer { width: 460px; max-width: 94vw; height: calc(100dvh / var(--k, 1)); max-height: none; margin: 0 0 0 auto; padding: 0; border: 0; color: var(--ink); background: var(--panel-solid); box-shadow: var(--lift); }
 .drawer[open] { animation: drawer 240ms var(--ease); }
 .drawer::backdrop { background: rgba(2, 5, 10, 0.55); }
 @keyframes drawer { from { transform: translateX(40px); opacity: 0; } }
@@ -196,7 +198,7 @@ svg { flex: none; }
 .sample[data-rule="heat"] { background: linear-gradient(0deg, var(--t-warm) 2px, rgba(255, 127, 63, 0.55) 2px, rgba(255, 127, 63, 0)) center 6px / 40px 28px no-repeat, var(--well); }
 .sample[data-rule="white"] { background: linear-gradient(var(--accent) 0 0) 0 0 / 3px 100% no-repeat, linear-gradient(var(--accent) 0 0) 100% 0 / 10px 1.5px no-repeat, linear-gradient(var(--accent) 0 0) 100% 0 / 1.5px 10px no-repeat, linear-gradient(var(--accent) 0 0) 100% 100% / 10px 1.5px no-repeat, linear-gradient(var(--accent) 0 0) 100% 100% / 1.5px 10px no-repeat, var(--accent-soft); border-radius: 0; }
 .sample[data-rule="flow"] { gap: 11px; background: linear-gradient(#2c5f93 0 0) center / 60px 14px no-repeat, var(--well); }
-.sample[data-rule="flow"] i { width: 5px; height: 14px; background: #fff; }
+.sample[data-rule="flow"] i { width: 9px; height: 14px; background: linear-gradient(90deg, var(--t-warm) 30%, #fff1e4 45% 55%, var(--t-warm) 70%); }
 .sample[data-rule="good"] i, .sample[data-rule="plain"] i { width: 52px; height: 9px; background: repeating-linear-gradient(90deg, var(--c-good) 0 4px, transparent 4px 6px); }
 .sample[data-rule="plain"] i { background: repeating-linear-gradient(90deg, var(--c-plain) 0 4px, transparent 4px 6px); }
 .sample[data-rule="alert"] { color: var(--c-alert); background: var(--c-alert-soft); }
@@ -209,8 +211,10 @@ svg { flex: none; }
 .metric__value small { margin-left: 2px; font-size: 14px; }
 .metric__value[data-tone="good"] { color: var(--c-good); }
 .metric__value[data-tone="alert"] { color: var(--c-alert); }
-.metric--hero { display: block; padding-top: 0; border-top: 0; }
-.metric--hero .metric__value { display: block; margin-top: 5px; font-size: 37px; letter-spacing: -0.01em; }
+.metric--hero { padding-top: 0; border-top: 0; }
+.metric--hero .metric__label { grid-column: 1 / -1; }
+.metric--hero .metric__value { grid-column: 1 / -1; margin-bottom: 3px; font-size: 37px; letter-spacing: -0.01em; }
+.metric--hero .metric__value small { font-size: 19px; }
 .metric__note { display: flex; align-items: center; gap: 7px; grid-column: 1 / -1; padding: 6px 9px; font-size: 13px; font-weight: 550; color: var(--c-alert); background: var(--c-alert-soft); border-radius: 3px; }
 .meter { --cells: 37; grid-column: 1 / -1; height: 9px; background: rgba(120, 170, 215, 0.2); }
 .meter > div { height: 100%; transform-origin: left; background: var(--c-plain); transition: transform 500ms var(--ease); }
@@ -350,8 +354,51 @@ a { color: var(--ink); }
 @media (min-width: 1024px) and (min-height: 800px) {
   .side--right .switch + .note { min-height: 2.9em; }
   .metric__note--ok { display: flex; }
-  .hist { height: 151px; }
 }
+@media (min-width: 1024px) and (min-height: 760.02px) {
+  /* Whole rows only: one height for all, and as many as the window has room for. */
+  .hist { --row: 72px; }
+  .hist li { min-height: var(--row); }
+  .hist li:first-child { min-height: calc(var(--row) - 8px); }
+  .hist { height: calc(var(--row) - 8px + var(--row) * var(--rows, 1)); max-height: none; }
+}
+@media (min-width: 1024px) and (max-width: 1279.98px) { .hist:lang(en) { --row: 89px; } }
+@media (min-width: 1024px) and (min-height: 880px) { .hist { --rows: 2; } }
+@media (min-width: 1024px) and (min-height: 960px) { .hist { --rows: 3; } }
+
+/* ── The time zone: two years of quarters ─────────────────────────────────── */
+.zone { position: absolute; z-index: 30; bottom: var(--pad); left: 50%; transform: translateX(-50%); width: min(960px, calc(100% - (var(--side) + 32px) * 2)); height: 96px; display: flex; align-items: center; gap: 14px; padding: 0 14px; }
+.zone__now { flex: none; display: grid; line-height: 1.35; min-width: 56px; }
+.zone__now strong { font-size: 16px; font-weight: 650; white-space: nowrap; }
+.zone__now span { font-size: 13px; color: var(--ink-2); }
+.zone__what { flex: none; width: min-content; min-width: 2em; padding-left: 14px; border-left: 1px solid var(--rule); font-size: 13px; line-height: 1.35; color: var(--ink-2); }
+.zone__what:lang(zh) { width: calc(2em + 15px); }
+.zone__chart em { font-style: normal; }
+/* English season names need the width; the season now is named beside the button. */
+@media (max-width: 1699.98px) { .zone__chart:lang(en) em { position: absolute; clip-path: inset(50%); } }
+@media (max-width: 1799.98px) { [data-zone] .key { white-space: nowrap; } [data-zone] .key i { width: 56px; } [data-zone] .key:not(.key--note) { order: 1; } [data-zone] .key--note b:first-child { display: none; } [data-zone] .key--note b:last-child { display: inline; } }
+.zone__chart { position: relative; flex: 1; min-width: 0; height: 84px; display: grid; grid-template-columns: repeat(8, 1fr); }
+.zone__chart svg { position: absolute; z-index: 1; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.zone__chart polyline { fill: none; stroke: var(--c-plain); stroke-width: 1.5px; vector-effect: non-scaling-stroke; }
+.zone__chart li { position: relative; overflow: hidden; font-size: 12px; text-align: center; color: var(--ink-3); }
+.zone__chart li:nth-of-type(5) { border-left: 1px solid var(--rule); }
+.zone__chart li[data-state="now"] { font-weight: 650; color: var(--ink); background: var(--accent-soft); }
+.zone__chart li > span { position: absolute; z-index: 2; inset: auto 0 4px; white-space: nowrap; }
+.zone__chart b { position: absolute; z-index: 2; inset-inline: 0; margin-top: -21px; line-height: 14px; color: var(--ink-2); }
+.zone__chart [data-state="now"] b { color: var(--ink); }
+.zone__dot { position: absolute; z-index: 2; left: 50%; width: 7px; height: 7px; margin: -3.5px; border-radius: 50%; }
+[data-state="now"] > .zone__dot { width: 10px; height: 10px; margin: -5px; box-shadow: 0 0 0 1.5px var(--ink); }
+.zone__year { position: absolute; z-index: 2; top: 2px; left: 6px; font-size: 11px; line-height: 14px; font-weight: 400; color: var(--ink-3); }
+.zone__fill { position: absolute; inset: 0; background: rgba(170, 215, 255, 0.24); transform-origin: left; animation: fill linear both; }
+@media (prefers-reduced-motion: reduce) { .zone__fill { animation: none; } }
+/* The tools move to the corner, level with the view buttons, and stack where they must. */
+[data-zone] .dock { left: var(--pad); right: auto; bottom: var(--pad); margin: 0; max-width: max(var(--side), calc((100% - 960px) / 2 - var(--pad) * 2)); }
+[data-zone] .dock__tools { justify-content: flex-start; flex-wrap: wrap-reverse; }
+[data-zone] .dock__tools > * { height: 38px; }
+[data-zone] .side--left { bottom: calc(var(--pad) + 96px); }
+
+/* ── Wall displays: the interface grows with the window (ui/useStage.ts) ──── */
+@media (min-width: 2560px) { .top, .side, .unfold, .dock, .time, .zone, .view { zoom: var(--k, 1); } }
 /* In narrow panels the English names and the warning take one line or two. */
 @media (min-width: 1024px) and (max-width: 1279.98px) and (min-height: 800px) {
   .side .metric__label:lang(en) { min-height: 38px; }

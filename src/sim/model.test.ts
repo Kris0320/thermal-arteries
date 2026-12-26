@@ -128,6 +128,63 @@ describe('v2: estate target is adjustable while ATO is ENABLED (source-corrected
   });
 });
 
+describe('the numbers hold up over many years (review, 2026-12-26)', () => {
+  const play = (directive: OperatingDirective, quarters: number, patch: Partial<TwinState> = {}) => {
+    const all: TwinState[] = [];
+    for (let i = 0, s = base({ directive, ...patch }); i < quarters; i++) all.push((s = apply(s, { type: 'advanceQuarter' })));
+    return all;
+  };
+
+  it('tunnel temperature follows the seasons and never runs away', () => {
+    ALL_DIRECTIVES.forEach((d) => {
+      const run = play(d, 80);
+      run.forEach((s) => { expect(s.ambientTempC).toBeGreaterThan(22); expect(s.ambientTempC).toBeLessThan(31); });
+      // Settled: the same quarter reads the same, year after year.
+      expect(run[79].ambientTempC).toBe(run[39].ambientTempC);
+      expect(run[79].passengerComfortPct).toBe(run[39].passengerComfortPct);
+    });
+  });
+
+  it('cooling the trains leaves the tunnels cooler than they started, in every season', () => {
+    play('passenger_priority', 20).forEach((s) => expect(s.ambientTempC).toBeLessThan(28.5));
+  });
+
+  it('the hottest goal is none at all, the coolest is storing heat', () => {
+    const last = (d: OperatingDirective, ato = true) => play(d, 20, { atoEnabled: ato })[19].ambientTempC;
+    expect(last('passenger_priority')).toBeLessThan(last('housing_supply'));
+    expect(last('housing_supply')).toBeLessThan(last('revenue_priority'));
+    expect(last('revenue_priority')).toBeLessThan(last('revenue_priority', false));
+  });
+
+  it('farms stay within growing temperatures', () => {
+    ALL_DIRECTIVES.forEach((d) => play(d, 80).forEach((s) => { expect(s.farms[0].tempC).toBeGreaterThan(21); expect(s.farms[0].tempC).toBeLessThan(30); }));
+  });
+
+  it('opens with the power on, and cuts it after three quarters without storing heat', () => {
+    expect(initialTwinState.gridStatus).toBe('nominal');
+    expect(play('housing_supply', 3).map((s) => s.gridStatus)).toEqual(['nominal', 'nominal', 'load_shedding']);
+  });
+
+  it('storing heat brings the power back', () => {
+    const cut = play('housing_supply', 3)[2];
+    expect(apply({ ...cut, directive: 'passenger_priority' }, { type: 'advanceQuarter' }).gridStatus).toBe('nominal');
+  });
+
+  it('a higher housing target uses reserves; a lower one gives none back', () => {
+    const up = apply(base(), { type: 'adjustEstateFeed', deltaC: 1 });
+    expect(up.energyReservesPct).toBeLessThan(20);
+    const down = apply(base({ estateFeedCurrentTempC: 25 }), { type: 'adjustEstateFeed', deltaC: -5 });
+    expect(down.energyReservesPct).toBe(20);
+    expect(apply(base({ energyReservesPct: 10 }), { type: 'adjustEstateFeed', deltaC: 5 }).gridStatus).toBe('load_shedding');
+  });
+
+  it('opens on a history without gaps', () => {
+    const n = initialTwinState.operationalHistory.map((e) => e.fiscalYear * 4 + e.quarter);
+    n.forEach((v, i) => expect(v).toBe(n[0] - i));
+    expect(initialTwinState.operationalHistory[0]).toMatchObject({ fiscalYear: 10, quarter: 4 });
+  });
+});
+
 describe('ATO-off behaviour (PROTOTYPE EXTENSION — not source-supported)', () => {
   it('pauses redistribution and revenue but keeps seasonal drift', () => {
     const before = base({ atoEnabled: false, quarter: 2, heatBatteryChargePct: 40, cumulativeRevenueGbp: 1000 });

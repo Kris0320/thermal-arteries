@@ -1,4 +1,4 @@
-import { CircleCheck, CircleHelp, Smile, Thermometer, TriangleAlert, Zap } from 'lucide-react';
+import { CircleCheck, CircleHelp, PoundSterling, Smile, Thermometer, TriangleAlert, Zap } from 'lucide-react';
 import { useCopy } from '../i18n';
 import { useTwin } from '../state/twinStore';
 import { RANGES } from '../sim/model';
@@ -34,14 +34,11 @@ export function Metrics() {
   const comfort = useTwin((s) => s.passengerComfortPct);
   const reserves = useTwin((s) => s.energyReservesPct);
   const shedding = useTwin((s) => s.gridStatus) === 'load_shedding';
+  const recover = useTwin((s) => (!s.atoEnabled ? 'autopilot' : s.directive === 'passenger_priority' ? 'wait' : 'choose'));
 
   return (
     <Panel title={t.metrics.title} className="metrics" aside={<FoldButton />}>
       <div className="metric metric--hero">
-        <span className="metric__label">{t.metrics.revenue} <Explain id="revenue" /></span>
-        <span className="metric__value">£{revenue.toLocaleString('en-GB')}</span>
-      </div>
-      <div className="metric">
         <span className="metric__label"><Thermometer size={16} /> {t.metrics.temperature} <Explain id="temperature" /></span>
         <span className="metric__value" style={{ color: thermalCss(tempC) }}>{tempC.toFixed(1)}<small>°C</small></span>
         <Meter pct={(tempC / RANGES.ambientTempC[1]) * 100} tone="heat" colour={thermalCss(tempC)} label={t.metrics.temperature} valueText={t.metrics.degrees(tempC.toFixed(1))} />
@@ -57,8 +54,12 @@ export function Metrics() {
         <Meter pct={reserves} tone={shedding ? 'alert' : 'plain'} label={t.metrics.reserves} valueText={t.metrics.percent(Math.round(reserves))} />
         {/* Always one line, so that the panel keeps its height when the warning comes and goes. */}
         {shedding
-          ? <p className="metric__note"><TriangleAlert size={15} aria-hidden="true" /> {t.metrics.shedding}</p>
+          ? <p className="metric__note"><TriangleAlert size={15} aria-hidden="true" /> {t.metrics.recover[recover]}</p>
           : <p className="metric__note metric__note--ok"><CircleCheck size={15} aria-hidden="true" /> {t.metrics.powered}</p>}
+      </div>
+      <div className="metric">
+        <span className="metric__label"><PoundSterling size={16} /> {t.metrics.revenue} <Explain id="revenue" /></span>
+        <span className="metric__value">£{revenue.toLocaleString('en-GB')}</span>
       </div>
     </Panel>
   );

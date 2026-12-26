@@ -15,7 +15,7 @@ export function AssetDock({ expanded, onExpand }: { expanded: boolean; onExpand:
   const destination = useTwin(selectHeatDestination);
 
   const items: { id: AssetId; name: string; value: string; detail: string; icon: typeof Sprout; on: boolean }[] = [
-    { id: 'heat-battery', name: t.places.battery, value: `${Math.round(battery)}%`, detail: t.dock.charged, icon: BatteryCharging, on: destination === 'battery' },
+    { id: 'heat-battery', name: t.places.battery, value: `${Math.round(battery)}%`, detail: t.dock.charged, icon: BatteryCharging, on: destination === 'battery' && battery < 100 },
     ...farms.map((f, i) => ({
       id: f.id, name: t.places.farm(i + 1), value: `${f.tempC.toFixed(1)}°C`, detail: t.dock.supply(Math.round(f.heatSupplyPct)), icon: Sprout, on: destination === 'farms',
     })),

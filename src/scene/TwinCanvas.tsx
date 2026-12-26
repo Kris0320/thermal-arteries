@@ -22,7 +22,7 @@ const FOV = 36;
 
 /** Pixels of the canvas covered by floating panels, per side. */
 /** `x` frames the model; `sides` is what the panels cover now, if one of them is put away. */
-export interface Insets { x: number; top: number; bottom: number; sides?: Sides }
+export interface Insets { x: number; top: number; bottom: number; sides?: Sides; /** A slightly closer, lower framing. */ tight?: boolean; /** Size of the interface: 1, or more on a wall display. */ scale?: number }
 const NO_INSETS: Insets = { x: 0, top: 0, bottom: 0 };
 
 /** What must stay in frame, for a given opening of the block. */
@@ -115,7 +115,7 @@ function CameraRig({
     const freeH = Math.max(200, height - insets.top - bottom.current);
     const b = boundsAt(open);
     const center = b.getCenter(new Vector3());
-    return { center, dist: fitDistance(freeW / freeH, dir, cornersOf(b, center)) * (height / freeH) * 0.98 * (1 + (freeW < 640 ? 0.28 : 0.1) * open) }; // room for the layer names
+    return { center, dist: fitDistance(freeW / freeH, dir, cornersOf(b, center)) * (height / freeH) * (insets.tight ? 0.94 : 0.98) * (1 + (freeW < 640 ? 0.28 : 0.1) * open) }; // room for the layer names
   };
   const limits = (dist: number) => {
     if (!controls.current) return;
@@ -123,7 +123,7 @@ function CameraRig({
     controls.current.maxDistance = dist * 1.2;
   };
 
-  const shift = () => camera.setViewOffset(width, height, 0, (bottom.current - insets.top) / 2, width, height);
+  const shift = () => camera.setViewOffset(width, height, 0, (bottom.current - insets.top) / 2 - (insets.tight ? 5 * (insets.scale ?? 1) : 0), width, height);
   useLayoutEffect(() => {
     bottom.current = insets.bottom;
     // First frame uses the default angle; later resizes keep whatever angle the
@@ -145,7 +145,7 @@ function CameraRig({
     // `interactive` remounts the controls, so they need their target and limits
     // again; it also returns an inert plate to a full, unzoomed framing.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [camera, width, height, controls, interactive, insets.x, insets.top]);
+  }, [camera, width, height, controls, interactive, insets.x, insets.top, insets.tight]);
 
   // The sheet went up or down: same angle and zoom, in the new free space.
   useFrame((_, dt) => {
@@ -302,7 +302,7 @@ export function TwinCanvas({
     return () => clearTimeout(t);
   }, []);
 
-  const { x, sides = { left: x, right: x } } = insets;
+  const { x, sides = { left: x, right: x }, scale = 1, tight = false } = insets;
   const defaultAzimuth = MathUtils.degToRad(AZIMUTH);
 
   return (
@@ -324,7 +324,7 @@ export function TwinCanvas({
       <hemisphereLight args={['#BFD9F2', '#0A1420', 1.1]} />
       <directionalLight position={[-6, 9, 7]} intensity={1.5} color="#DCEBFA" />
 
-      <TwinScene reducedMotion={reducedMotion} interactive={interactive} sides={sides} expanded={expanded} />
+      <TwinScene reducedMotion={reducedMotion} interactive={interactive} sides={sides} scale={scale} zone={tight} expanded={expanded} />
 
       {interactive && (
         <>

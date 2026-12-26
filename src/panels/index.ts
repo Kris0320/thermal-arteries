@@ -1,5 +1,6 @@
 export { TopBar } from './TopBar';
 export { Timeline } from './Timeline';
+export { TimeZone } from './TimeZone';
 export { Metrics } from './Metrics';
 export { Directives } from './Directives';
 export { EstateFeed } from './EstateFeed';

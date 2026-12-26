@@ -36,14 +36,23 @@ export const RANGES = {
 
 /** All coefficients below are `simulated` provenance — tune freely. */
 const CFG = {
-  // Seasonal heat load applied to ambient (°C), keyed by quarter (season).
-  seasonHeatLoad: { 1: -3, 2: +1, 3: +6, 4: +2 } as Record<Quarter, number>,
+  // Where the tunnels settle in each season with no heat moved (°C). The
+  // temperature goes part of the way there every quarter, so it follows the
+  // seasons and never runs away, however many years are played.
+  seasonTempC: { 1: 24.5, 2: 28, 3: 33, 4: 31 } as Record<Quarter, number>,
+  tempPull: 0.5,
 
-  // Per-directive quarterly effects.
+  // Comfort follows the tunnel temperature: 77% at 28.5 °C, as in the source.
+  comfort: { atC: 28.5, pct: 77, perDegree: 4 },
+
+  // A farm settles warm while it is fed, and cooler while it is not.
+  farm: { fedC: 29, unfedC: 22, pull: 0.15 },
+
+  // Per-directive quarterly effects. `ambientCool` is how far below the season's
+  // own level the goal holds the tunnels. Only storing heat builds up reserves.
   directive: {
     passenger_priority: {
-      ambientCool: 1.4,
-      comfortGain: 4,
+      ambientCool: 5,
       batteryFill: 6,
       reservesGain: 5,
       farmActivate: 0,
@@ -51,29 +60,26 @@ const CFG = {
       revenuePerQ: 400,
     },
     farm_supply: {
-      ambientCool: 0.5,
-      comfortGain: 1.5,
+      ambientCool: 1.5,
       batteryFill: 0,
-      reservesGain: 0,
+      reservesGain: -4,
       farmActivate: 10,
       estateRamp: 0,
       revenuePerQ: 1800,
     },
     housing_supply: {
       // Civic beneficiary: heat goes to the estate, modest commercial return.
-      ambientCool: 0.6,
-      comfortGain: 1.5,
+      ambientCool: 2,
       batteryFill: 0,
-      reservesGain: 0,
+      reservesGain: -4,
       farmActivate: 0,
       estateRamp: 0.6, // fraction of the gap closed toward target per quarter
       revenuePerQ: 900,
     },
     revenue_priority: {
-      ambientCool: 0.4,
-      comfortGain: 1,
+      ambientCool: 1,
       batteryFill: 0,
-      reservesGain: 0,
+      reservesGain: -4,
       farmActivate: 12,
       estateRamp: 0,
       revenuePerQ: 2200,
@@ -81,10 +87,13 @@ const CFG = {
   } satisfies Record<OperatingDirective, Record<string, number>>,
 
   estateFeedRate: 0.5, // gap closed per manual adjustment
-  comfortFromEstate: 0.6,
+  reservesPerDegree: 0.3, // what warming the estate by hand costs
+  sheddingBelowPct: 10,
 };
 
 const clamp = (v: number, [lo, hi]: readonly [number, number]) => Math.min(hi, Math.max(lo, v));
+const gridStatusFor = (reservesPct: number) =>
+  reservesPct < CFG.sheddingBelowPct ? ('load_shedding' as const) : ('nominal' as const);
 const round1 = (v: number) => Math.round(v * 10) / 10;
 
 export function step(state: TwinState, action: Action): Partial<TwinState> {
@@ -103,26 +112,29 @@ export function step(state: TwinState, action: Action): Partial<TwinState> {
       const current = round1(
         state.estateFeedCurrentTempC + (target - state.estateFeedCurrentTempC) * CFG.estateFeedRate,
       );
-      const spend = (state.estateFeedCurrentTempC - current) * CFG.comfortFromEstate;
+      // Warming costs energy; letting the homes cool gives none back.
+      const spend = Math.max(0, current - state.estateFeedCurrentTempC) * CFG.reservesPerDegree;
+      const energyReservesPct = clamp(state.energyReservesPct - spend, RANGES.energyReservesPct);
       return {
         estateFeedTargetTempC: target,
         estateFeedCurrentTempC: current,
-        energyReservesPct: clamp(state.energyReservesPct - spend, RANGES.energyReservesPct),
+        energyReservesPct,
+        gridStatus: gridStatusFor(energyReservesPct),
       };
     }
 
     case 'advanceQuarter': {
       const quarter = ((state.quarter % 4) + 1) as Quarter;
       const fiscalYear = quarter === 1 ? state.fiscalYear + 1 : state.fiscalYear;
-      const load = CFG.seasonHeatLoad[quarter];
 
       const auto = state.atoEnabled;
       const d = CFG.directive[state.directive];
 
-      // Seasonal drift applies in every case; directive effects only under ATO.
-      const ambientTempC = round1(state.ambientTempC + load - (auto ? d.ambientCool : 0));
+      // The season applies in every case; directive effects only under ATO.
+      const settleC = CFG.seasonTempC[quarter] - (auto ? d.ambientCool : 0);
+      const ambientTempC = round1(state.ambientTempC + (settleC - state.ambientTempC) * CFG.tempPull);
       const passengerComfortPct = clamp(
-        state.passengerComfortPct - load * 2 + (auto ? d.comfortGain : 0),
+        Math.round(CFG.comfort.pct - (ambientTempC - CFG.comfort.atC) * CFG.comfort.perDegree),
         RANGES.passengerComfortPct,
       );
 
@@ -139,7 +151,9 @@ export function step(state: TwinState, action: Action): Partial<TwinState> {
         heatSupplyPct: auto
           ? clamp(f.heatSupplyPct + d.farmActivate, RANGES.heatSupplyPct)
           : f.heatSupplyPct,
-        tempC: round1(f.tempC + (auto && d.farmActivate > 0 ? 0.4 : auto ? -0.3 : 0)),
+        tempC: auto
+          ? round1(f.tempC + ((d.farmActivate > 0 ? CFG.farm.fedC : CFG.farm.unfedC) - f.tempC) * CFG.farm.pull)
+          : f.tempC,
       }));
 
       // Estate is fed only while the housing directive executes.
@@ -169,7 +183,7 @@ export function step(state: TwinState, action: Action): Partial<TwinState> {
         ambientTempC,
         passengerComfortPct,
         energyReservesPct,
-        gridStatus: energyReservesPct < 10 ? 'load_shedding' : 'nominal',
+        gridStatus: gridStatusFor(energyReservesPct),
         heatBatteryChargePct,
         farms,
         estateFeedCurrentTempC,

@@ -1,6 +1,6 @@
 // ── Area B — the connected thermal-network twin ───────────────────────────
 // Two INDEPENDENT visual channels, never sharing one signal:
-//   • HUE    = thermal state, per segment (thermal.ts) — blue↔green only.
+//   • HUE    = thermal state, per segment (thermal.ts) — blue↔orange only.
 //   • MOTION = active routing (flow bands) — a SECONDARY, restrained signal.
 //
 // Pass 2 rebalances the hierarchy: in Pass 1 the routing sleeves were bright,
@@ -11,11 +11,11 @@ import { useFrame, useThree } from '@react-three/fiber';
 import { Html } from '@react-three/drei';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  AdditiveBlending,
   BackSide,
   CanvasTexture,
   Color,
   RepeatWrapping,
+  SRGBColorSpace,
   ShaderMaterial,
   DoubleSide,
   FrontSide,
@@ -23,6 +23,7 @@ import {
   type Texture,
 } from 'three';
 import { useCopy } from '../i18n';
+import { SCENE_TOKENS } from '../ui/tokens';
 import { useTwin, type AssetId } from '../state/twinStore';
 import { selectHeatDestination } from '../state/selectors';
 import {
@@ -62,10 +63,11 @@ import { layers, lift, stepLayers, type LayerName } from './layers';
 
 /** Structural, non-semantic. Hue is reserved for state, so nodes stay neutral. */
 const STRUCT_DIM = '#6F8499';
-/** Travelling highlight: white, added over the hue, so it blooms. */
-const ROUTE_INK = '#FFFFFF';
+/** Travelling heat: orange like all heat, with a pale core that still shows on a warm
+ *  pipe. Painted over the hue, not added: orange light on blue would come out pink. */
+const ROUTE_CORE = '#FFF1E4';
 
-/** Routing appearance: sparse white bands travelling over the thermal hue. */
+/** Routing appearance: sparse orange bands travelling over the thermal hue. */
 const ROUTE = {
   opacity: 1,
   radiusScale: 1.02,
@@ -85,7 +87,7 @@ const DRAWN = new Map(EDGES.map((e) => {
 const drawn = (e: PipeEdge) => DRAWN.get(e.id)!;
 
 /**
- * Sparse band: a narrow soft pulse occupying ~16% of the tile, the rest clear.
+ * Sparse band: a soft pulse occupying ~30% of the tile, the rest clear.
  * The long transparent tail is what creates spacing between travelling bands.
  */
 function useBandTexture(): Texture {
@@ -97,14 +99,16 @@ function useBandTexture(): Texture {
     const ctx = c.getContext('2d')!;
     ctx.clearRect(0, 0, 4, H);
     const g = ctx.createLinearGradient(0, 0, 0, H);
-    g.addColorStop(0.0, 'rgba(255,255,255,0)');
-    g.addColorStop(0.42, 'rgba(255,255,255,0)');
-    g.addColorStop(0.5, 'rgba(255,255,255,0.95)');
-    g.addColorStop(0.58, 'rgba(255,255,255,0)');
-    g.addColorStop(1.0, 'rgba(255,255,255,0)');
+    const heat = SCENE_TOKENS.thermalWarm;
+    g.addColorStop(0.35, `${heat}00`);
+    g.addColorStop(0.43, `${heat}F2`);
+    g.addColorStop(0.5, ROUTE_CORE);
+    g.addColorStop(0.57, `${heat}F2`);
+    g.addColorStop(0.65, `${heat}00`);
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, 4, H);
     const tex = new CanvasTexture(c);
+    tex.colorSpace = SRGBColorSpace;
     tex.wrapS = tex.wrapT = RepeatWrapping;
     return tex;
   }, []);
@@ -202,15 +206,13 @@ function FlowBand({
   return (
     <mesh position={mid} quaternion={quaternion} renderOrder={2}>
       <cylinderGeometry
-        args={[edge.radius * ROUTE.radiusScale, edge.radius * ROUTE.radiusScale, length, 14, 1, true]}
+        args={[edge.radius * ROUTE.radiusScale, edge.radius * ROUTE.radiusScale, length, 40, 1, true] /* as round as the pipe, or its wall cuts through */}
       />
       <meshBasicMaterial
         map={tex}
         transparent
-        opacity={isTunnel(edge) ? 0.45 : ROUTE.opacity}
-        blending={AdditiveBlending}
+        opacity={isTunnel(edge) ? 0.6 : ROUTE.opacity}
         depthWrite={false}
-        color={ROUTE_INK}
       />
     </mesh>
   );
@@ -246,7 +248,7 @@ function RiserBand({ riser, direction, band, still }: { riser: Riser; direction:
   });
   return (
     <Stretch {...riser} radius={RISER_R * 1.04} open renderOrder={2}>
-      <meshBasicMaterial map={tex} transparent blending={AdditiveBlending} depthWrite={false} color={ROUTE_INK} />
+      <meshBasicMaterial map={tex} transparent depthWrite={false} />
     </Stretch>
   );
 }
@@ -276,7 +278,7 @@ function RouteMarker({ edge }: { edge: PipeEdge }) {
       <cylinderGeometry
         args={[edge.radius * 1.09, edge.radius * 1.09, Math.min(0.34, length * 0.28), 14, 1, true]}
       />
-      <meshBasicMaterial color={ROUTE_INK} transparent opacity={0.4} depthWrite={false} />
+      <meshBasicMaterial color={SCENE_TOKENS.thermalWarm} transparent opacity={0.85} depthWrite={false} />
     </mesh>
   );
 }
@@ -286,8 +288,12 @@ export function TwinScene({
   reducedMotion,
   interactive,
   sides,
+  scale,
+  zone,
   expanded,
 }: {
+  scale: number;
+  zone: boolean;
   expanded: boolean;
   sides: Sides;
   reducedMotion: boolean;
@@ -359,7 +365,7 @@ export function TwinScene({
       id: 'heat-battery', name: c.battery, value: `${Math.round(heatBatteryChargePct)}%`,
       card: {
         rows: [[c.charge, `${Math.round(heatBatteryChargePct)}%`]],
-        note: paused ? c.off : destination === 'battery'
+        note: heatBatteryChargePct >= 100 ? c.batteryFull : paused ? c.off : destination === 'battery'
           ? c.batteryOn
           : c.batteryIdle,
       },
@@ -467,6 +473,8 @@ export function TwinScene({
         hoveredId={hovered}
         reducedMotion={reducedMotion}
         sides={sides}
+        scale={scale}
+        zone={zone}
         onSelect={interactive ? (id) => toggle(id)() : undefined}
         onHover={(id, v) => hoverHandler(id)(v)}
       />

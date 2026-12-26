@@ -1,14 +1,14 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { ChevronRight, Pause, Play } from 'lucide-react';
 import { useCopy } from '../i18n';
 import { hideTip, showTip } from '../scene/tips';
 import { seasonForQuarter, selectSeason } from '../state/selectors';
 import { useTwin } from '../state/twinStore';
+import { QUARTER_MS, usePlay } from './usePlay';
 
 const QUARTERS = [1, 2, 3, 4] as const;
-/** The source demo runs at about eight seconds a quarter. */
-const QUARTER_MS = 8000;
 
+/** The thin bar, where there is no room for TimeZone. */
 export function Timeline() {
   const t = useCopy();
   const year = useTwin((s) => s.fiscalYear);
@@ -16,13 +16,7 @@ export function Timeline() {
   const season = useTwin(selectSeason);
   const advance = useTwin((s) => s.advanceQuarter);
   const [playing, setPlaying] = useState(false);
-
-  // One timer per quarter, so stepping by hand restarts the count.
-  useEffect(() => {
-    if (!playing) return;
-    const t = window.setTimeout(advance, QUARTER_MS);
-    return () => window.clearTimeout(t);
-  }, [playing, year, quarter, advance]);
+  usePlay(playing);
 
   return (
     <section className="time panel" aria-label={t.time.label}>

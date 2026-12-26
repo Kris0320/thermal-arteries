@@ -109,6 +109,12 @@ export interface TwinState {
  * Reference snapshot — values visible on the source dashboard at t=0.
  * v2 correction: estateFeedTargetTempC is 25 (the 3D label reads
  * "ESTATE: 10.0°C / TARGET: 25°C"); v1 incorrectly used 10.
+ *
+ * Two departures from the source, decided in review (2026-12-26):
+ *   • reserves start at 20%, not 0%: a page that opens on a warning reads as a
+ *     fault, and one that never clears stops meaning anything;
+ *   • the history has no gaps. The source skips Y10 Q1 and Q4; both rows here
+ *     are simulated.
  */
 export const initialTwinState: TwinState = {
   fiscalYear: 10,
@@ -120,8 +126,8 @@ export const initialTwinState: TwinState = {
 
   ambientTempC: 28.5,
   passengerComfortPct: 77,
-  energyReservesPct: 0,
-  gridStatus: 'load_shedding',
+  energyReservesPct: 20,
+  gridStatus: 'nominal',
   cumulativeRevenueGbp: 25928,
 
   farms: [
@@ -133,8 +139,10 @@ export const initialTwinState: TwinState = {
   estateFeedCurrentTempC: 10.0,
 
   operationalHistory: [
+    { fiscalYear: 10, quarter: 4, status: 'subsurface_stabilisation', revenueDeltaGbp: 400 },
     { fiscalYear: 10, quarter: 3, status: 'subsurface_stabilisation', revenueDeltaGbp: 1643 },
     { fiscalYear: 10, quarter: 2, status: 'surface_extraction', revenueDeltaGbp: 1814 },
+    { fiscalYear: 10, quarter: 1, status: 'surface_extraction', revenueDeltaGbp: 900 },
     { fiscalYear: 9, quarter: 4, status: 'subsurface_stabilisation', revenueDeltaGbp: 0 },
   ],
 

@@ -208,17 +208,17 @@ function writeCard(el: HTMLDivElement, entry: LabelEntry) {
   el.replaceChildren(card);
 }
 
-function writeContent(p: Parts, entry: LabelEntry, plan: LabelPlan, open: boolean) {
+function writeContent(p: Parts, entry: LabelEntry, plan: LabelPlan, open: boolean, scale: number) {
   const el = p.box!;
   const text = plan.compact ? entry.name : `${entry.name} · ${entry.value}`;
   // The fonts' state is in here so that a label is measured again once they arrive.
-  const signature = `${document.fonts.status}|${open ? JSON.stringify(entry) : `${plan.strong}|${text}`}`;
+  const signature = `${document.fonts.status}|${scale}|${open ? JSON.stringify(entry) : `${plan.strong}|${text}`}`;
   if (signature === p.signature && el === p.measured) return;
   if (open) writeCard(el, entry);
   else if (plan.compact) el.textContent = text;
   else el.replaceChildren(`${entry.name} · `, valueNode('span', entry.value));
-  el.style.padding = open ? '11px 13px' : plan.strong ? '5px 10px' : '4px 8px';
-  el.style.fontSize = plan.strong ? '13px' : '12px';
+  el.style.padding = (open ? [11, 13] : plan.strong ? [5, 10] : [4, 8]).map((n) => `${n * scale}px`).join(' ');
+  el.style.fontSize = `${(plan.strong ? 13 : 12) * scale}px`;
   el.style.color = plan.strong ? SCENE_TOKENS.labelInk : SCENE_TOKENS.labelInkMuted;
   el.style.borderColor = plan.strong ? 'rgba(190,222,250,0.9)' : 'rgba(120,170,215,0.4)';
   p.w = el.offsetWidth;
@@ -266,9 +266,15 @@ export function LabelLayer({
   hoveredId,
   reducedMotion,
   sides,
+  scale,
+  zone,
   onSelect,
   onHover,
 }: {
+  /** Size of the interface, for wall displays. */
+  scale: number;
+  /** The taller time zone stands along the bottom. */
+  zone: boolean;
   onSelect?: (id: AssetId) => void;
   onHover: (id: AssetId, over: boolean) => void;
   sides: Sides;
@@ -301,7 +307,7 @@ export function LabelLayer({
     camera.updateMatrixWorld();
     const { width, height } = size;
     const l = last.current;
-    const key = `${layers.open}|${width}x${height}|${sides.left}-${sides.right}|${selectedId}|${hoveredId}|${entries.map((e) => e.name + e.value + e.card.rows + e.card.note).join('|')}`;
+    const key = `${scale}|${zone}|${layers.open}|${width}x${height}|${sides.left}-${sides.right}|${selectedId}|${hoveredId}|${entries.map((e) => e.name + e.value + e.card.rows + e.card.note).join('|')}`;
     const mounted = entries.every((e) => part(e.id).box === part(e.id).seen);
     const draw = () => {
       const now = performance.now();
@@ -321,6 +327,7 @@ export function LabelLayer({
     l.view.copy(camera.matrixWorld);
     l.projection.copy(camera.projectionMatrix);
 
+    const bottom = width < NARROW ? 0 : (zone ? 120 : 104) * scale;
     const focusId = selectedId ?? hoveredId;
     l.meta.clear();
 
@@ -330,7 +337,7 @@ export function LabelLayer({
       const plan = labelPlan(e.id === focusId, width);
       const occluded = plan.show && isOccluded(e.id, camera);
       const open = e.id === selectedId && plan.strong && !plan.compact;
-      if (plan.show) writeContent(p, e, plan, open);
+      if (plan.show) writeContent(p, e, plan, open, scale);
       l.meta.set(e.id, { strong: plan.strong, occluded });
       const { anchor, top } = LIVE_POINTS[e.id];
       const [ax, ay] = project(anchor, camera, width, height);
@@ -355,9 +362,9 @@ export function LabelLayer({
 
     l.placements = layoutLabels(l.inputs, width, height, l.placements, sides, [
       projectBox(TUNNELS.clone().translate(_v.set(0, lift('tunnels'), 0)), camera, width, height),
-      { x0: 0, y0: 0, x1: width, y1: width < NARROW ? 0 : 64 }, // the top bar
-      { x0: 0, y0: height - (width < NARROW ? 0 : 104), x1: width, y1: height }, // the tools along the bottom
-    ], width < NARROW ? (height > 520 ? 48 : 0) : sides.left && sides.right ? 0 : 106); // a side put away leaves its button under the title
+      { x0: 0, y0: 0, x1: width, y1: width < NARROW ? 0 : 64 * scale }, // the top bar
+      { x0: 0, y0: height - bottom, x1: width, y1: height }, // the tools along the bottom
+    ], width < NARROW ? (height > 520 ? 48 : 0) : sides.left && sides.right ? 0 : 106 * scale, bottom); // a side put away leaves its button under the title
     // The tip of a picked place stands clear of the model itself (Hits.tsx).
     for (const i of l.inputs) part(i.id as AssetId).box!.dataset.base = i.body.y1.toFixed();
     draw();

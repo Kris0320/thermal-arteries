@@ -28,7 +28,7 @@ const en: DesignRulesCopy = {
   { id: 'temperature', colour: 'Blue to orange', means: 'Temperature, from cool to warm', shape: 'Pipes, and the tunnel temperature reading' },
   { id: 'heat', colour: 'Orange', means: 'Heat arriving, or heat in store', shape: 'Light rising from the ground; the filled part of the heat battery' },
   { id: 'white', colour: 'White', means: 'Selected, or switched on', shape: 'A still white edge: down the left of a goal, all round a building or its card; a switch that is on' },
-  { id: 'flow', colour: 'White pulses', means: 'The way heat is moving', shape: 'Bands that travel inside pipes and shafts' },
+  { id: 'flow', colour: 'Orange pulses', means: 'Heat on the move, and which way', shape: 'Bands with a pale core that travel along pipes and shafts' },
   { id: 'good', colour: 'Green', means: 'In good condition', shape: 'Passenger comfort, at 50% or more' },
   { id: 'alert', colour: 'Red', means: 'Something needs attention', shape: 'Always with a warning icon and words, only in the panels' },
   { id: 'plain', colour: 'Blue-grey', means: 'Background, or a reading with no judgement', shape: 'The city, energy reserves, past quarters' },
@@ -42,6 +42,10 @@ const en: DesignRulesCopy = {
   {
     title: 'A white edge, not a filled card',
     text: 'The selected goal used to be solid white. It was the brightest thing on the screen and pulled the eye from the model. A tick looked like a finished task. Now a goal gets a white edge and two lit corners, and a building gets a white outline.',
+  },
+  {
+    title: 'Moving heat is orange',
+    text: 'The pulses used to be white. In winter the pipes turn blue, so sending heat to homes looked like sending cold air. Orange pulses show the heat, while the pipe keeps the colour of its temperature. White is now only for what is selected.',
   },
   {
     title: 'Rising light, not rings',
@@ -62,7 +66,7 @@ const zh: DesignRulesCopy = {
     { id: 'temperature', colour: '蓝到橙', means: '温度，从冷到热', shape: '管道，以及隧道温度的读数' },
     { id: 'heat', colour: '橙色', means: '热量正在送达，或已经存下', shape: '从地面升起的光；储热罐里装满的部分' },
     { id: 'white', colour: '白色', means: '已选中，或已打开', shape: '静止的白色亮边：目标在左侧，建筑和卡片是一整圈；打开的开关' },
-    { id: 'flow', colour: '白色光带', means: '热量流动的方向', shape: '只在管道和竖井里移动' },
+    { id: 'flow', colour: '橙色光带', means: '热量正在流动，以及流动的方向', shape: '中间发亮，沿着管道和竖井移动' },
     { id: 'good', colour: '绿色', means: '状态良好', shape: '乘客舒适度达到 50% 或以上' },
     { id: 'alert', colour: '红色', means: '需要处理', shape: '总是带警告图标和文字，只出现在面板里' },
     { id: 'plain', colour: '灰蓝', means: '背景，或不带好坏判断的读数', shape: '城市、能源储备、过去的季度' },
@@ -71,6 +75,7 @@ const zh: DesignRulesCopy = {
   decisions: [
     { title: '热用橙色，不用绿色', text: '原始演示用绿色画较热的管道。绿色通常表示“正常”，所以很难看出热量。蓝到橙更好懂，红绿色弱的人也更容易分清。' },
     { title: '用白色亮边，不用整块填充', text: '以前选中的目标是一整块白色，是画面里最亮的地方，会把视线从模型上拉走。打勾又像“已完成”。现在目标用白色亮边和亮角，建筑用一圈白色描边。' },
+    { title: '流动的热量用橙色', text: '光带以前是白色的。冬天管道变蓝，给住宅供暖时看起来像在送冷气。改成橙色后，光带表示热量，管道仍按温度显示颜色。白色现在只表示选中。' },
     { title: '用升起的光，不用圆圈', text: '以前用白色圆圈表示热量送到哪里。它看起来不像热，也容易被当成选中状态。' },
     { title: '警告用红色', text: '以前警告是琥珀色，和橙色太接近。改成红色后，橙色只表示热。' },
   ],
