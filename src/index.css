@@ -323,8 +323,10 @@ svg { flex: none; }
 .key { display: flex; align-items: center; justify-content: center; gap: 8px; height: 34px; padding: 0 12px; background: var(--panel); border-radius: 3px; font-size: 13px; color: var(--ink-2); }
 .key span:first-child { margin-right: 4px; font-weight: 600; color: var(--ink); }
 .key i { width: 84px; height: 7px; background: linear-gradient(90deg, var(--t-cool), var(--t-mid), var(--t-warm)); }
-.key--note b { font-weight: inherit; }
-@media (min-width: 1400px) { .key--note b:last-child { display: none; } }
+/* Floats above the row, so opening the layers moves nothing. */
+.dock__tools { position: relative; }
+.dock__tools .key--note { position: absolute; bottom: calc(100% + 8px); left: 50%; transform: translateX(-50%); white-space: nowrap; }
+[data-zone] .dock__tools .key--note { left: 0; transform: none; }
 .dock__row { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; padding: 6px; }
 .asset { display: grid; gap: 3px; width: 100%; height: 100%; padding: 9px 11px; text-align: left; line-height: 1.2; background: none; border: 0; border-radius: 3px; transition: background var(--dur) var(--ease); }
 .asset:hover { background: var(--well); }
@@ -399,11 +401,6 @@ a { color: var(--ink); }
   .time { gap: 9px; }
   .time__track { grid-template-columns: repeat(4, minmax(30px, 1fr)); }
   .time__bar { --cells: 9; }
-  .dock__tools:has(.key--note) .key:not(.key--note) span:first-child { display: none; }
-}
-/* No room for the long note. */
-@media (min-width: 1024px) and (max-width: 1399.98px) {
-  .key--note b:first-child { display: none; }
 }
 /* The panels stand at the top: zoomed in, the trains and tunnels are looked at in the lower
    half. What changes in a panel keeps its height, so that nothing below it moves. */
@@ -431,7 +428,7 @@ a { color: var(--ink); }
 .zone__chart em { font-style: normal; }
 /* English season names need the width; the season now is named beside the button. */
 @media (max-width: 1699.98px) { .zone__chart:lang(en) em { position: absolute; clip-path: inset(50%); } }
-@media (max-width: 1799.98px) { [data-zone] .key { white-space: nowrap; } [data-zone] .key i { width: 56px; } [data-zone] .key--note b:first-child { display: none; } [data-zone] .key--note b:last-child { display: inline; } }
+@media (max-width: 1799.98px) { [data-zone] .key { white-space: nowrap; } [data-zone] .key i { width: 56px; } }
 .zone__chart { position: relative; flex: 1; min-width: 0; height: 84px; display: grid; grid-template-columns: repeat(8, 1fr); }
 .zone__chart svg { position: absolute; z-index: 1; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .zone__chart polyline { fill: none; stroke: var(--c-plain); stroke-width: 1.5px; vector-effect: non-scaling-stroke; }

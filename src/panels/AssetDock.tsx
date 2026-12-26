@@ -32,7 +32,7 @@ export function AssetDock({ expanded, onExpand }: { expanded: boolean; onExpand:
         <span>{t.dock.scale}</span>
         <span>{t.dock.cooler}</span><i aria-hidden="true" /><span>{t.dock.warmer}</span>
       </p>
-      {expanded && <p className="key key--note" role="status" title={t.dock.enlarged}><b>{t.dock.enlarged}</b><b>{t.dock.notToScale}</b></p>}
+      {expanded && <p className="key key--note" role="status">{t.dock.enlarged}</p>}
       </div>
       <ul className="dock__row panel" aria-label={t.dock.label}>
         {items.map((a) => (
