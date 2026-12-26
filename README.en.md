@@ -6,7 +6,7 @@ A digital twin prototype for waste heat from the London Underground. Trains warm
 
 **Try it live: [thermal-arteries.wuqihang.com](https://thermal-arteries.wuqihang.com)** · Works on desktop, tablet and phone, in English and Chinese
 
-![Current readings, the underground heat network, and where the heat goes](docs/readme/desktop.en.webp)
+![Choose where the heat goes on the left, the underground network in the middle, the result on the right](docs/readme/desktop.en.webp)
 
 ## Try it in 3 steps
 
@@ -18,7 +18,7 @@ A digital twin prototype for waste heat from the London Underground. Trains warm
 
 The idea and the first demo come from [Cooling the Capital](https://wuqihang.com/en/work/cooling-the-capital), a five-person team project at the Royal College of Art in early 2026. This web version is my own later work.
 
-The team’s demo was made to be presented: someone stood next to it and explained it. On a web page nobody explains. A visitor has to see for themselves where the heat comes from and where it goes. So I turned the model into a cut through the ground, put real London streets above it, and let every part explain itself. The rules of the simulation follow the first demo; the look and the way you use it are new.
+The team’s demo was made to be presented: someone stood next to it and explained it. On a web page nobody explains. A visitor has to see for themselves where the heat comes from and where it goes. So I turned the model into a cut through the ground, put real London streets above it, and let every part explain itself. The rules of the simulation started from the first demo and have been adjusted since; the look and the way you use it are new.
 
 ![Top: the team’s demo, early 2026. Bottom: the web version, December 2026](docs/readme/then-now.en.webp)
 
@@ -32,7 +32,7 @@ The first web version looked like a diagram. Adding a city made it richer, but t
 
 ### 2. Each colour means one thing
 
-In the first demo, warmer pipes turned greener, and green usually means “fine”. Now blue to orange is temperature, orange pulses are heat on the move, white is what you selected, and red is only for warnings, always with an icon and words. The rules are on the page under “Design rules”, and in full in [docs/colour-rules.md](docs/colour-rules.md).
+In the first demo, warmer pipes turned greener, and green usually means “fine”. Now blue to orange is temperature, orange pulses are heat on the move, white is what you selected or what to press next, and red is only for warnings, always with an icon and words. The rules are on the page under “Design rules”, and in full in [docs/colour-rules.md](docs/colour-rules.md).
 
 ![Top: before and after the colour change. Bottom: the design rules, open beside the model](docs/readme/colour.en.webp)
 
