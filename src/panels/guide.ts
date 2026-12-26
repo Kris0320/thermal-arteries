@@ -29,6 +29,14 @@ export const changeBetween = (was: Readings, now: Readings) => ({
   revenue: signed(now.revenue - was.revenue, 0, '£'),
 });
 
+/** What this goal is for, and how far the next quarter takes it. Cooling the trains is already the tunnel reading. */
+export const ownEffect = (now: TwinState, then: TwinState, goal: OperatingDirective): { what: 'farms' | 'homes' | 'revenue'; by: string; done: boolean } | null => {
+  if (goal === 'passenger_priority') return null;
+  if (goal === 'revenue_priority') return { what: 'revenue', by: changeBetween(readingsOf(now), readingsOf(then)).revenue, done: false };
+  if (goal === 'farm_supply') return { what: 'farms', by: signed(then.farms[0].heatSupplyPct - now.farms[0].heatSupplyPct, 0, '', '%'), done: now.farms[0].heatSupplyPct >= 100 };
+  return { what: 'homes', by: signed(then.estateFeedCurrentTempC - now.estateFeedCurrentTempC, 1, '', '°'), done: Math.abs(now.estateFeedTargetTempC - now.estateFeedCurrentTempC) < 0.05 };
+};
+
 interface Guide {
   /** Where the visitor is: the part to look at next is lit. */
   at: GuideStep;

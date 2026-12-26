@@ -56,7 +56,8 @@ const en = {
     over: (goal: string) => `With “${goal}”, expect →`,
     after: (season: string) => `What changed, going into ${season}`,
     from: (a: string, b: string) => `${a} → ${b}`,
-    effects: { temperature: 'Tunnels', reserves: 'Energy', revenue: '', shedding: 'Power cut' },
+    effects: { temperature: 'Tunnels', reserves: 'Energy', farms: 'Heat', homes: 'Heat', revenue: '', shedding: 'Power cut' },
+    done: { farms: 'full', homes: 'on target', revenue: '' },
   },
   metrics: {
     title: 'See the result',
@@ -80,7 +81,7 @@ const en = {
   },
   goals: {
     title: 'Where should the heat go?',
-    short: { battery: 'battery', farms: 'farms', estate: 'estate', paused: '' } as Record<HeatDestination, string>,
+    short: { passenger_priority: 'battery', farm_supply: 'farms, to grow', housing_supply: 'estate', revenue_priority: 'farms, to sell' } as Record<OperatingDirective, string>,
     more: 'More settings', on: 'on', off: 'off',
     label: 'Operating goal',
     names: { passenger_priority: 'Cool the trains', farm_supply: 'Grow food', housing_supply: 'Heat homes', revenue_priority: 'Earn revenue' } as Record<OperatingDirective, string>,
@@ -231,7 +232,8 @@ const zh: Copy = {
     over: (goal) => `如果选“${goal}”，预计变成 →`,
     after: (season) => `进入${season}后，变了这么多`,
     from: (a, b) => `${a} → ${b}`,
-    effects: { temperature: '隧道', reserves: '储备', revenue: '收入', shedding: '会限电' },
+    effects: { temperature: '隧道', reserves: '储备', farms: '供热', homes: '室温', revenue: '收入', shedding: '会限电' },
+    done: { farms: '已满', homes: '已达标', revenue: '' },
   },
   metrics: {
     title: '看结果',
@@ -253,7 +255,7 @@ const zh: Copy = {
   },
   goals: {
     title: '你来决定：热量送去哪？',
-    short: { battery: '储热罐', farms: '农场', estate: '住宅区', paused: '' },
+    short: { passenger_priority: '储热罐', farm_supply: '农场，多种', housing_supply: '住宅区', revenue_priority: '农场，多卖' },
     more: '更多设置', on: '开', off: '关',
     label: '运行目标',
     names: { passenger_priority: '给列车降温', farm_supply: '种植作物', housing_supply: '给住宅供暖', revenue_priority: '增加收入' },

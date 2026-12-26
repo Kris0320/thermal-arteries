@@ -77,10 +77,12 @@ const CFG = {
       revenuePerQ: 900,
     },
     revenue_priority: {
+      // Sells what the farms already grow: earns most, adds little growth.
+      // Otherwise it would beat farm_supply at everything.
       ambientCool: 1,
       batteryFill: 0,
       reservesGain: -4,
-      farmActivate: 12,
+      farmActivate: 3,
       estateRamp: 0,
       revenuePerQ: 2200,
     },

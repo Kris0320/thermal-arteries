@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { useTwin, type OperatingDirective } from '../state/twinStore';
-import { afterQuarter, changeBetween, readingsOf, useGuide } from './guide';
+import { afterQuarter, changeBetween, ownEffect, readingsOf, useGuide } from './guide';
 
 const GOALS: OperatingDirective[] = ['passenger_priority', 'farm_supply', 'housing_supply', 'revenue_priority'];
 const twin = () => useTwin.getState();
@@ -17,6 +17,14 @@ describe('what a goal will do', () => {
         expect(readingsOf(twin())).toEqual(expected);
       }
     }
+  });
+  it('names what each goal is for', () => {
+    const s = twin();
+    const own = GOALS.map((g) => ownEffect(s, afterQuarter(s, g), g));
+    expect(own).toEqual([null, { what: 'farms', by: '+10%', done: false }, { what: 'homes', by: '+9.0°', done: false }, { what: 'revenue', by: '+£2,200', done: false }]);
+    const full = { ...s, farms: s.farms.map((f) => ({ ...f, heatSupplyPct: 100 })), estateFeedCurrentTempC: 25 };
+    expect(ownEffect(full, afterQuarter(full, 'farm_supply'), 'farm_supply')?.done).toBe(true);
+    expect(ownEffect(full, afterQuarter(full, 'housing_supply'), 'housing_supply')?.done).toBe(true);
   });
   it('changes nothing by being looked at', () => {
     const before = twin();

@@ -3,10 +3,10 @@ import { Building2, ChevronDown, Minus, Plus, PoundSterling, Sprout, TrainFront,
 import { useCopy } from '../i18n';
 import { RANGES } from '../sim/model';
 import { useTwin, type OperatingDirective } from '../state/twinStore';
-import { destinationForDirective, selectDirectiveActive, selectHeatDestination } from '../state/selectors';
+import { selectDirectiveActive, selectHeatDestination } from '../state/selectors';
 import { Panel } from '../ui/primitives';
 import { FoldButton } from './Side';
-import { afterQuarter, changeBetween, readingsOf, useGuide } from './guide';
+import { afterQuarter, changeBetween, ownEffect, readingsOf, useGuide } from './guide';
 import { NextQuarter } from './NextQuarter';
 
 const OPTIONS: { value: OperatingDirective; icon: typeof Sprout }[] = [
@@ -22,13 +22,14 @@ function Effects({ goal }: { goal: OperatingDirective }) {
   const now = useTwin();
   const then = afterQuarter(now, goal);
   const by = changeBetween(readingsOf(now), readingsOf(then));
+  const own = ownEffect(now, then, goal);
   return (
     <span className="effects">
+      {own && <span className="effects__own">{t.guide.effects[own.what]} <b>{own.done ? t.guide.done[own.what] : own.by}</b></span>}
       <span>{t.guide.effects.temperature} <b>{by.temperature}</b></span>
       {then.gridStatus === 'load_shedding'
         ? <span data-alert><TriangleAlert size={12} aria-hidden="true" /> {t.guide.effects.shedding}</span>
         : <span>{t.guide.effects.reserves} <b>{by.reserves}</b></span>}
-      <span>{t.guide.effects.revenue} <b>{by.revenue}</b></span>
     </span>
   );
 }
@@ -128,7 +129,7 @@ export function Directives() {
               >
                 <span className="goal__icon"><o.icon size={19} /></span>
                 <span className="goal__text">
-                  <span className="goal__name"><strong>{t.goals.names[o.value]}</strong> <small>→ {t.goals.short[destinationForDirective(o.value)]}</small></span>
+                  <span className="goal__name"><strong>{t.goals.names[o.value]}</strong> <small>→ {t.goals.short[o.value]}</small></span>
                   <Effects goal={o.value} />
                 </span>
               </button>

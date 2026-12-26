@@ -74,6 +74,13 @@ describe('v2: each directive produces its own effect', () => {
     });
   });
 
+  it('growing food and earning revenue each win at something', () => {
+    const food = apply(base({ directive: 'farm_supply' }), { type: 'advanceQuarter' });
+    const revenue = apply(base({ directive: 'revenue_priority' }), { type: 'advanceQuarter' });
+    expect(food.farms[0].heatSupplyPct).toBeGreaterThan(revenue.farms[0].heatSupplyPct);
+    expect(revenue.cumulativeRevenueGbp).toBeGreaterThan(food.cumulativeRevenueGbp);
+  });
+
   it('housing_supply ramps the estate feed toward target, others do not', () => {
     const before = base({ directive: 'housing_supply', estateFeedTargetTempC: 25, estateFeedCurrentTempC: 10 });
     const after = apply(before, { type: 'advanceQuarter' });
