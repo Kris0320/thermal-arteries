@@ -38,10 +38,10 @@ function cornersOf(b: Box3, center: Vector3) {
   return Array.from({ length: 8 }, (_, i) => new Vector3(i & 1 ? b.max.x : b.min.x, i & 2 ? b.max.y : b.min.y, i & 4 ? b.max.z : b.min.z).sub(center));
 }
 
-/** From the south-west. Closed, low enough to look in through the cut face with
+/** From the south-west. Closed, low enough to see the far tunnel under the street, with
  *  the skyline behind; open, higher, so that each plate shows its top. */
-const AZIMUTH = -33;
-const elevationAt = (open: number) => 13 + 10 * open;
+const AZIMUTH = -31;
+const elevationAt = (open: number) => 8.5 + 14.5 * open;
 
 const _right = new Vector3();
 const _up = new Vector3();
