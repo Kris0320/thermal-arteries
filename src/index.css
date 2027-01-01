@@ -53,10 +53,8 @@ svg { flex: none; }
   background-repeat: no-repeat;
 }
 .panel__head { padding-bottom: 9px; border-bottom: 1px solid var(--rule); }
-/* Read only: no frame, so that it does not look like something to press. */
+/* Read only: a lighter card. The corner ticks are decoration and every card has them. */
 .side .quiet { background: rgba(6, 16, 27, 0.58); box-shadow: none; }
-.side .quiet::before { opacity: 0; }
-.panel::before { transition: opacity var(--dur) var(--ease); }
 /* 01 | before a name. */
 .step { display: inline-flex; align-items: center; margin-right: 9px; color: var(--ink-2); }
 .step::after { content: ""; width: 1px; height: 12px; margin-left: 9px; background: var(--rule-strong); }
@@ -236,6 +234,7 @@ svg { flex: none; }
 .hist li:first-child { padding-top: 0; border-top: 0; }
 .hist small { display: block; font-size: 12px; font-weight: 400; color: var(--ink-3); }
 .hist small.hist__moved { margin-top: 2px; color: var(--ink-2); }
+.hist[data-more] { -webkit-mask-image: linear-gradient(#000 calc(100% - 56px), transparent); mask-image: linear-gradient(#000 calc(100% - 56px), transparent); }
 
 /* ── Goals ────────────────────────────────────────────────────────────────── */
 .goals { display: grid; gap: 6px; }
@@ -418,7 +417,8 @@ a { color: var(--ink); }
   .hist { --row: 72px; }
   .hist li { min-height: var(--row); }
   .hist li:first-child { min-height: calc(var(--row) - 8px); }
-  .hist { height: calc(var(--row) - 8px + var(--row) * var(--rows, 1)); max-height: none; }
+  /* whole rows, then the top of the next one, faded: it shows there is more below */
+  .hist { height: calc(var(--row) - 8px + var(--row) * var(--rows, 1) + 36px); max-height: none; }
 }
 @media (min-width: 1024px) and (max-width: 1279.98px) { .hist:lang(en) { --row: 89px; } }
 @media (min-width: 1024px) and (min-height: 880px) { .hist { --rows: 2; } }
